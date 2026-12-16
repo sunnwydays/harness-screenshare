@@ -1,0 +1,26 @@
+# Private inputs, derived reviews, usage events and local configuration
+/data/
+/recordings/
+/outputs/
+/models/
+.env
+.env.*
+!.env.example
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.wav
+*.m4a
+*.mp3
+*.srt
+*.vtt
+*.jsonl
+
+# Local tooling
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+Thumbs.db
+.DS_Store
