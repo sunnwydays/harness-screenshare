@@ -1,6 +1,6 @@
 # 01 — Review a narrated OBS replay locally
 
-**Status** — Proposed. Start here. No implementation yet.
+**Status** — Complete. Verified on Windows with `python tests/check.py` and `python tests/edges.py`. See the [comparison](../../docs/lessons/2026-12-16-replay.md).
 
 ## Outcome
 
@@ -45,11 +45,11 @@ Use Python's standard library with FFmpeg and ffprobe as the initial candidate. 
 
 ### 5. Learn from repeated use
 
-Implement the [local measurement pilot](../brainstorm/usage_research.md). Show how to open a review in Claude Code or Codex, request extra frames and delete a run. Document installation, tested versions, offline behavior and the real commands in the README.
+Implement the [local measurement pilot](../../brainstorm/usage_research.md). Show how to open a review in Claude Code or Codex, request extra frames and delete a run. Document installation, tested versions, offline behavior and the real commands in the README.
 
 ## Done when
 
-Keep the source timestamps and crop coordinates available for [later paired reviews](02_agent_demos.md). Building that viewer is outside this milestone.
+Keep the source timestamps and crop coordinates available for [later paired reviews](../02_agent_demos.md). Building that viewer is outside this milestone.
 
 - A repeatable Windows test generates the fixtures, runs the CLI and validates the review links, ordered timestamps and crop bounds. The dot example shows a clean frame, a dots-only frame and an arrow frame within the initial budget. The control has no false dot event.
 - The static fixture yields one visual view. Silent, narrated and late-reference cases produce usable reviews. A speech failure leaves the image output usable and explains what happened.

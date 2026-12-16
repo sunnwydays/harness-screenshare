@@ -1,6 +1,6 @@
 # 02 — Let an agent demonstrate a fix
 
-**Status** — Proposed follow-up to [local replay processing](01_video_processing.md). Start with one side-by-side screenshot pair. Add motion and pen feedback in separate increments.
+**Status** — Proposed follow-up to [local replay processing](done/01_video_processing.md). Start with one side-by-side screenshot pair. Add motion and pen feedback in separate increments.
 
 ## The review loop
 
