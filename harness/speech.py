@@ -7,20 +7,23 @@ from .video import LOCAL
 
 
 def speech(args, meta):
+    index = meta["narration_index"] if args.auto_audio else args.audio
     if args.transcript:
         segments = json.loads(args.transcript.read_text(encoding="utf-8-sig"))
         status = "Provided transcript"
-    elif args.audio is None:
+    elif args.auto_audio and meta["audio"] and index is None:
+        return [], f"No clear microphone. Choose --audio from {meta['audio']}"
+    elif index is None:
         return [], "No audio" if not meta["audio"] else f"Transcription off. Available stream indices {meta['audio']}"
     else:
-        if args.audio not in meta["audio"]:
+        if index not in meta["audio"]:
             return [], f"Unavailable audio stream. Choose from {meta['audio']}"
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 wave = Path(tmp)/"voice.wav"
                 # Preserve PTS and pad/trim relative to the first presented video frame.
                 subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-copyts", *LOCAL, "-i",
-                    args.source.resolve(), "-map", f"0:{args.audio}", "-af",
+                    args.source.resolve(), "-map", f"0:{index}", "-af",
                     f"asetpts=PTS-({meta['origin']})/TB,aresample=16000:first_pts=0",
                     "-ac", "1", wave], check=True)
                 output = subprocess.check_output(["powershell.exe", "-NoProfile", "-NonInteractive",

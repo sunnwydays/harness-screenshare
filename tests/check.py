@@ -52,7 +52,7 @@ def spoken(clip):
     """], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-i", clip, "-itsoffset", "3.1", "-i",
                     "words.wav", "-c:v", "copy", "-c:a", "aac", "spoken.mp4"], check=True)
-    _, m = review("review", "spoken.mp4", "--audio", "1")
+    _, m = review("review", "spoken.mp4", "--auto-audio")
     print(m["segments"], flush=True)
     seg = m["segments"][0]
     assert abs(seg["start_ms"]-3100) < 250 and "dots" in seg["text"].lower()

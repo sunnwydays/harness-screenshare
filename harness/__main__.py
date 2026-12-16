@@ -27,6 +27,7 @@ def parse():
     voice = review.add_mutually_exclusive_group()
     voice.add_argument("--transcript", type=Path)
     voice.add_argument("--audio", type=int, help="absolute audio stream index")
+    voice.add_argument("--auto-audio", action="store_true", help="prefer a microphone or a sole unlabeled track")
     frames = commands.add_parser("frames")
     frames.add_argument("run", type=run_id)
     frames.add_argument("--from", dest="start", type=float, required=True)

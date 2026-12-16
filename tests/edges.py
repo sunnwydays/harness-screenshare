@@ -12,13 +12,21 @@ from harness import __main__ as app
 
 
 def check():
+    desktop = dict(index=1, tags={"title": "Desktop Audio"})
+    mic = dict(index=3, tags={"title": "Mic/Aux"})
+    select = app.video.narration_index
+    assert select([desktop, mic]) == 3
+    assert select([desktop]) is None
+    assert select([mic, dict(index=4, tags={"handler_name": "USB Microphone"})]) is None
+    assert select([dict(index=1), dict(index=2)]) is None
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                     "testsrc2=size=160x90:rate=10:d=1", "-vf",
                     "select='eq(n,0)+eq(n,1)+eq(n,4)+eq(n,8)'",
                     "-fps_mode", "vfr", "base.mp4"], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-display_rotation", "90", "-i", "base.mp4", "-c", "copy",
                     "rotate.mp4"], check=True)
-    folder, m = review("review", "rotate.mp4", "--note", "silent gesture")
+    folder, m = review("review", "rotate.mp4", "--note", "silent gesture", "--auto-audio")
+    assert m["speech_status"] == "No audio"
     assert (m["width"], m["height"]) == (90, 160)
     _, extra = review("frames", folder.name, "--from", "0", "--to", "0.9")
     assert [f["time_ms"] for f in extra["frames"]] == [0, 100, 400, 800]

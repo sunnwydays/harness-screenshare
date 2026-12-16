@@ -1,11 +1,25 @@
 """Decode in display order. FFmpeg applies display rotation in both passes."""
 import json
 import math
+import re
 import subprocess
 
 # Accept recording containers, excluding playlists that could reference other inputs.
 LOCAL = ["-protocol_whitelist", "file", "-format_whitelist",
          "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,flv,avi,mpegts"]
+
+
+def narration_index(tracks):
+    microphones = []
+    for track in tracks:
+        tags = track.get("tags", {})
+        label = (tags.get("title") or tags.get("handler_name", "")).strip()
+        if re.search(r"\b(mic|microphone|narration)\b", label, re.I):
+            microphones.append(track["index"])
+        elif len(tracks) == 1 and (not label or re.fullmatch(
+                r"SoundHandler|AudioHandler|Track\s*\d+|Audio(?: Track)?\s*\d*", label, re.I)):
+            return track["index"]
+    return microphones[0] if len(microphones) == 1 else None
 
 
 def probe(path):
@@ -30,8 +44,9 @@ def probe(path):
     duration = float(video.get("duration", info["format"].get("duration", 0)))
     times = [round((p-pts[0])*1000, 3) for p in pts]
     last_ms = max(1, round(float(frames[-1].get("duration_time", 0))*1000))
+    tracks = [s for s in info["streams"] if s["codec_type"] == "audio"]
     return dict(width=w, height=h, stream=video["index"], origin=pts[0],
-                audio=[s["index"] for s in info["streams"] if s["codec_type"] == "audio"],
+                audio=[s["index"] for s in tracks], narration_index=narration_index(tracks),
                 duration_ms=max(round(duration*1000), times[-1]+last_ms), times=times)
 
 
