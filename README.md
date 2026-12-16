@@ -4,6 +4,8 @@ Turn one saved OBS replay into a timestamped Markdown walkthrough with up to 12 
 
 ## Review a recording
 
+From any project, use `/replay` in Claude Code or `$replay latest` in Codex for the newest MP4 or MKV in `$HOME\Videos\OBS`. Set `HARNESS_REPLAY_DIR` to override the folder or provide a specific clip path. For other agents, point them to the [shared replay skill](skills/replay/SKILL.md). The skill expects this checkout under `$HOME\Documents\code grind\harness-screenshare`.
+
 Install Python 3.12 and FFmpeg with ffprobe on PATH. For example, in PowerShell with winget installed, run the following and then reopen PowerShell in this repository.
 
 ```powershell
@@ -42,6 +44,7 @@ Run `python tests/check.py` and `python tests/edges.py` from here. They generate
 
 ## Project map
 
+- [Roadmap](plans/roadmap.md)
 - [Workflow and stages](brainstorm/vision.md)
 - [Plan 02 — Let an agent demonstrate a fix](plans/02_agent_demos.md)
 - [Existing tools and tradeoffs](brainstorm/existing_tools.md)
