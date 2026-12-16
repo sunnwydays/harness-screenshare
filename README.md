@@ -15,6 +15,7 @@ OBS owns recording and replay hotkeys. The harness will read a selected file, wr
 ## Project map
 
 - [Workflow and stages](brainstorm/vision.md)
+- [Plan 02 — Let an agent demonstrate a fix](plans/02_agent_demos.md)
 - [Existing tools and tradeoffs](brainstorm/existing_tools.md)
 - [What to measure](brainstorm/usage_research.md)
 - [Experiments for AI Study Tutor](brainstorm/tutor_crossover.md)

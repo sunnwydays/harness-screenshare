@@ -49,6 +49,8 @@ Implement the [local measurement pilot](../brainstorm/usage_research.md). Show h
 
 ## Done when
 
+Keep the source timestamps and crop coordinates available for [later paired reviews](02_agent_demos.md). Building that viewer is outside this milestone.
+
 - A repeatable Windows test generates the fixtures, runs the CLI and validates the review links, ordered timestamps and crop bounds. The dot example shows a clean frame, a dots-only frame and an arrow frame within the initial budget. The control has no false dot event.
 - The static fixture yields one visual view. Silent, narrated and late-reference cases produce usable reviews. A speech failure leaves the image output usable and explains what happened.
 - Extra frames can be retrieved from the original. Missing or malformed inputs leave no completed review. Input hashes are unchanged. Private outputs are ignored by Git.

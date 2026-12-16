@@ -1,0 +1,35 @@
+# 02 — Let an agent demonstrate a fix
+
+**Status** — Proposed follow-up to [local replay processing](01_video_processing.md). Start with one side-by-side screenshot pair. Add motion and pen feedback in separate increments.
+
+## The review loop
+
+Sunny shows a problem. The coding agent reproduces it in an isolated test, captures the original, makes the change and repeats the test. Sunny opens one local review, sees what changed and can mark anything still wrong. The agent can repeat the same case without asking Sunny to reconstruct it.
+
+Each project owns its fixtures, browser and assertions. The harness reads a local comparison folder. It needs no access to the user's desktop, project server or study data. The tutor's browser runner is the first candidate producer. Use synthetic files to develop the viewer independently.
+
+## 1. Show one change
+
+- Define a small versioned manifest under `data/reviews/<id>/`. Include a title, expected behavior, what to watch, fixture and viewport, plus the result and scope of each check. Use explicit passed, failed and unverified states. Keep the original result visible when a regression check fails before the fix and passes afterward.
+- Give each side a revision, description of any local edits, relative media path, capture type and optional verified preview URL. Validate paths against the review folder. Render descriptions as plain text. Keep media local, bind any viewer server to loopback and serve only the selected review.
+- Show labeled before and after images at matching scale. Preserve access to the full image when showing a crop. If the baseline is missing, label the available side and explain the gap. Never substitute a recreated mock without labeling it.
+- Return one clickable local URL or file link with a short observation. Keep the saved comparison readable after a temporary preview shuts down.
+
+## 2. Demonstrate motion
+
+- Have the producer capture its own test page twice with identical inputs. Store the time of the triggering action in each clip or frame sequence. Label real-time and simulated playback. Keep the lead-in and original elapsed times.
+- Align the two timelines at the trigger. Provide play, pause, replay, synchronized scrubbing, frame stepping and half speed. When one side ends, mark it ended and hold its last frame. Avoid stretching one clip to fit the other.
+- Use the blue-dot fixture from plan 01. Show the unwanted dots before the beat on one side and a clean region on the other. Confirm both arrows finish. Include a deliberate delay in one test pair to catch synchronization that hides latency.
+
+## 3. Let Sunny try it and respond
+
+- Offer an interactive link when behavior is easier to judge by trying it. Label before, after or mock, include the action to try and say what is simulated. Keep the comparison available if a preview URL expires.
+- Reuse the single-clip annotation controls. Pausing and drawing should save the review ID, side, source timestamp, coordinates relative to the original media and optional dictated or typed comment. Preserve clean originals. Let Sunny explicitly share a local feedback path with the agent.
+- Link each revision to its previous review so follow-ups retain context. Once several reviews accumulate, add a local list with titles, check outcomes and links to reopen each comparison.
+
+## Acceptance checks
+
+- A generated image pair opens without the tutor installed. Missing media, an expired preview and an unverified check are visibly distinguishable from success. Paths outside the review folder are rejected.
+- Clips with different lead-ins align at the triggering action. After seeking, stepping or replaying, both sides display the expected frames within one source frame. A deliberate delay remains visible.
+- A mark on the after side reopens on that side at the correct time and location after resizing. A second review preserves the first. Sharing is explicit.
+- Document how to produce and reopen a review. During the [usage pilot](../brainstorm/usage_research.md), distinguish a missed defect from a new design preference. Track whether the agent could act on the saved evidence without asking Sunny to repeat the demonstration.
