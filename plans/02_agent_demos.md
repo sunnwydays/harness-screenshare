@@ -12,13 +12,11 @@ Each project owns its fixtures, browser and assertions. The harness reads a loca
 
 The tutor already does a small version of this (added 2026-12-16). After a visible UI change, its agent captures each affected screen with `npm run test:browser -- --check shot --route <page> --keep` and ends the reply with a link to one labelled grid, plus the plan if it worked from one. PNGs are kept in its ignored `data/shots/<date_time>/`. Wrapping up requires no look at them, so they add no fixed token cost. The agent can still view screenshots while working.
 
-To bring this to any project after a few real uses:
+For every other project (added 2026-12-17), the [screenshot rule](../rules/screenshots.md) goes in each agent's global instructions, and `harness/grid.py` tiles whatever the project captured. Still to try after real uses:
 
-- Share a skill next to `/replay`. `/replay` is Sunny showing the agent; this is the agent showing Sunny.
-- Keep one convention: an ignored folder per review, one labelled grid of all screens, before and after when possible, and a line saying what to check. Screens that could not be captured are named.
-- Let each project take its own captures, so the harness never needs to know how to run an app.
-- Link with real Markdown links relative to the project root, never inline code. Have the capture command print them ready to paste.
-- Add the rule to each agent's global instructions. The viewer below can later read the same folders.
+- A skill next to `/replay`, if the rule alone gets skipped. `/replay` is Sunny showing the agent; this is the agent showing Sunny.
+- Before and after in one grid, with a line saying what to check.
+- The viewer below reading the same folders.
 
 ## 1. Show one change
 
