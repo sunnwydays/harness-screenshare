@@ -10,7 +10,9 @@ LOCAL = ["-protocol_whitelist", "file", "-format_whitelist",
 
 VIEWS = 12
 DRIFT_VIEWS = 4  # Most views reserved for drift. Unused ones go back to events.
-DRIFT_MS = 100  # Time between drift checks. Events still see every frame.
+# Time between drift checks. Events still see every frame. Raising this barely speeds up a review,
+# since most of the remaining time is decoding and extracting frames.
+DRIFT_MS = 100
 DRIFT_CELLS = 480  # Longest side of the drift image. Coarser cells blur text to a flat gray.
 DRIFT_LUMA = 16  # Cell change that counts, out of 255. Must be even.
 DRIFT_AREA = .15  # Share of 8x8-cell blocks holding a changed cell before a frame is saved.
