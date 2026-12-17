@@ -1,4 +1,5 @@
 """Synthetic evidence only. Coordinates are exclusive to the tests."""
+import random
 import subprocess
 from pathlib import Path
 
@@ -46,6 +47,39 @@ def baseline(path):
     assert next(i for i, r in enumerate(arrow) if r > 180) == OFF
     print("Uniform dots", set(blue).intersection(uniform), "arrow frames",
           sum(arrow[i] > 180 for i in uniform))
+
+
+def lines(path, count, seed=1):
+    """Distinct lines of similar density, so scrolled text averages to nearly the same gray."""
+    pick = random.Random(seed)
+    words = "select frame anchor drift scroll replay window button layout review cursor panel".split()
+    Path(path).write_text("\n".join(f"{i:03} " + " ".join(pick.choices(words, k=14))
+                                    for i in range(count)), encoding="utf8", newline="\n")
+
+
+def drifting(path, duration=12, scroll=None, fade=None, flicker=None, size="1280x720", rate=30,
+             speed=90):
+    """Scroll text, fade a panel slowly and flash two dots, each over its own (start, end) seconds."""
+    filters = []
+    if scroll:
+        lines("lines.txt", 200)
+        a, b = scroll
+        filters.append("drawtext=fontfile='C\\:/Windows/Fonts/consola.ttf':textfile=lines.txt"
+                       ":expansion=none:fontsize=14:line_spacing=6:fontcolor=0x909090:x=40"
+                       f":y='20-trunc({speed}*(clip(t,{a},{b})-{a}))'")
+    if flicker:
+        for x in (1180, 1215):
+            filters.append(f"drawbox={x}:600:7:7:0x239aff:t=fill"
+                           f":enable='between(t,{flicker[0]},{flicker[1]})'")
+    graph = "[0:v]" + ",".join(filters or ["null"]) + "[text]"
+    if fade:
+        a, b = fade
+        graph += (f";color=0xc0c0c0:s=1000x600:r={rate}:d={duration},format=yuva444p"
+                  f",fade=in:st={a}:d={b-a}:alpha=1[panel];[text][panel]overlay=60:60[out]")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                    f"color=0x101218:s={size}:r={rate}:d={duration}", "-filter_complex", graph,
+                    "-map", "[out]" if fade else "[text]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-preset", "veryfast", "-crf", "18", path], check=True)
 
 
 if __name__ == "__main__":

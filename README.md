@@ -35,7 +35,7 @@ python -m harness frames $id --from 2.0 --to 2.6 --crop 600,300,320,200
 python -m harness delete $id
 ```
 
-Ranges include the start and exclude the end, up to five seconds and 300 frames. Omit the crop for full frames. Coordinates are x,y,width,height in pixels from the top left after display rotation. The selector favors brief changes over continuous motion and can miss low-contrast or equal-brightness changes. Check omitted ranges when timing matters. Failed writes may leave private `.incomplete` directories. Delete those manually once processing stops. Deleting a run removes the review, extras, lookup and events while preserving the recording.
+Ranges include the start and exclude the end, up to five seconds and 300 frames. Omit the crop for full frames. Coordinates are x,y,width,height in pixels from the top left after display rotation. The selector favors brief changes. It also keeps up to four of the 12 views for frames labeled `drift`, saved once enough of the screen differs from the last saved frame, so long scrolls and slow fades show their middle. Those are spread across the recording, and unused ones go back to brief changes. It can still miss low-contrast or equal-brightness changes and slow changes in a small area. Check omitted ranges when timing matters. Failed writes may leave private `.incomplete` directories. Delete those manually once processing stops. Deleting a run removes the review, extras, lookup and events while preserving the recording.
 
 ## Screenshot grid
 
@@ -69,7 +69,7 @@ Run `python -m harness metrics on` to opt in and `python -m harness metrics off`
 
 ## Reproduce the checks
 
-Run `python tests/check.py`, `python tests/edges.py` and `python tests/grid.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
+Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py` and `python tests/grid.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
 
 ## Project map
 
