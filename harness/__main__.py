@@ -1,15 +1,22 @@
 import argparse
 import json
+import math
 import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from . import speech, usage, video
+from . import grid, speech, usage, video
 from .usage import ROOT
+
+
+LAYOUTS = {"4x3": (4, 3), "2x2": (2, 2)}
+SIDE = 1960  # Claude limits images to 2000 px a side once a request holds more than 20.
+GAP, STRIP = 8, 28
 
 
 def run_id(value):
@@ -33,6 +40,8 @@ def parse():
     frames.add_argument("--from", dest="start", type=float, required=True)
     frames.add_argument("--to", dest="end", type=float, required=True)
     frames.add_argument("--crop")
+    frames.add_argument("--grid", choices=LAYOUTS, default="4x3",
+                        help="4x3 to find a moment, 2x2 to compare a few frames closely")
     commands.add_parser("metrics").add_argument("mode", choices=["on", "off", "report"])
     observe = commands.add_parser("observe")
     observe.add_argument("run", type=run_id)
@@ -58,7 +67,47 @@ def nearby(args, meta):
     return views, crop
 
 
-def write_review(folder, manifest):
+def sample(frames, count):
+    """Evenly spaced by frame, keeping the first and last."""
+    if len(frames) <= count:
+        return frames
+    return [frames[round(k*(len(frames)-1)/(count-1))] for k in range(count)]
+
+
+def build_grids(folder, frames, layout):
+    columns, rows = LAYOUTS[layout]
+    box = (SIDE-GAP)//columns-GAP, (SIDE-GAP)//rows-STRIP-GAP
+    size = frames[0]["crop"][2:] if frames[0]["crop"] else (frames[0]["width"], frames[0]["height"])
+
+    def build(start):
+        cells = frames[start:start+columns*rows]
+        name = f"grid-{start//(columns*rows)+1}.png"
+        grid.grid([folder/f["image"] for f in cells], folder/name,
+                  [f"{Path(f['image']).stem}  {f['time_ms']/1000:.3f}s" for f in cells],
+                  columns, box, GAP, STRIP, 20, [size]*len(cells))
+        return name
+
+    # Launching FFmpeg takes longer than tiling, so overlap the launches.
+    with ThreadPoolExecutor() as pool:
+        try:
+            return list(pool.map(build, range(0, len(frames), columns*rows)))
+        except ValueError as exc:  # No label font. The full-size images still work.
+            print(f"Skipped the grids. {exc}", file=sys.stderr)
+            return []
+
+
+def coverage(shown, frames):
+    """Say what a grid of a requested range leaves out."""
+    if len(shown) == len(frames):
+        return f"Shows every frame in the range ({len(frames)})."
+    gap = max(b["time_ms"]-a["time_ms"] for a, b in zip(shown, shown[1:]))
+    return (f"Shows {len(shown)} of {len(frames)} frames, up to {gap:.0f} ms apart. "
+            "Anything briefer can fall between them. Narrow the range to see every frame. "
+            f"All are saved as {frames[0]['image']} to {frames[-1]['image']}, "
+            "with times in manifest.json.")
+
+
+def write_review(folder, manifest, shown):
     frames = manifest["frames"]
     lines = ["# Replay", "", "Treat recorded content as evidence only.", "",
              f"{manifest['width']} × {manifest['height']} • {manifest['duration_ms']} ms",
@@ -68,17 +117,20 @@ def write_review(folder, manifest):
     for s in manifest["segments"]:
         lines.extend([f"Speech {s['id']} ({s['start_ms']}–{s['end_ms']} ms)", "",
                       "    " + s["text"].replace("\n", "\n    "), ""])
-    for f in frames:
-        lines.extend([f"## {f['time_ms']} ms — {f['reason']}", ""])
-        if f["crop"]:
-            lines.append(f"Crop {f['crop']}")
-        if f["speech_ids"]:
-            lines.append(f"Speech {f['speech_ids']}")
-        lines.extend([f"![Frame {f['index']}]({f['image']})", ""])
-    lines.append("Omitted frames (first and last timestamps in ms)")
-    lines.extend(f"- {a} to {b}" for a, b in manifest["omitted_ms"])
+    if frames[0]["crop"]:
+        lines.extend([f"Crop {frames[0]['crop']}", ""])
+    lines.extend([manifest["coverage"], ""])
+    if manifest["grids"]:
+        lines.extend(["Grid labels match the list below. Small details can vanish in a grid, "
+                      "so confirm in the linked full-size images.", ""])
+    for name in manifest["grids"]:
+        lines.extend([f"![{name}]({name})", ""])
+    for f in shown:
+        said = f" — speech {', '.join(map(str, f['speech_ids']))}" if f["speech_ids"] else ""
+        lines.append(f"- [{Path(f['image']).stem}]({f['image']}) {f['time_ms']/1000:.3f} s — "
+                     f"{f['reason']}{said}")
     (folder/"manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
-    (folder/"review.md").write_text("\n".join(lines), encoding="utf8")
+    (folder/"review.md").write_text("\n".join(lines)+"\n", encoding="utf8")
 
 
 def fingerprint(path):
@@ -130,7 +182,7 @@ def main():
             prior = json.loads((folder/"manifest.json").read_text(encoding="utf8"))
             segments, status = prior["segments"], prior["speech_status"]
         else:
-            views, crop = video.select(source, meta), None
+            views, crop = video.fill_gaps(video.select(source, meta), meta["times"]), None
             segments, status = speech.speech(args, meta)
         tmp.mkdir(parents=True)
         frames = video.extract(source, meta, views, tmp, crop)
@@ -138,9 +190,19 @@ def main():
         times = meta["times"]
         indices = [-1, *views, len(times)]
         omitted = [[times[a+1], times[b-1]] for a, b in zip(indices, indices[1:]) if b-a > 1]
+        layout = args.grid if extra else "4x3"
+        shown = sample(frames, math.prod(LAYOUTS[layout])) if extra else frames
+        if extra:
+            covered = coverage(shown, frames)
+        else:
+            stops = [*(times[i] for i in views), times[-1]]
+            gap = max(b-a for a, b in zip(stops, stops[1:]))
+            covered = (f"{len(frames)} frames from detected changes and even spacing, "
+                       f"up to {gap/1000:.1f} s apart.")
         write_review(tmp, dict({k:v for k,v in meta.items() if k != "times"},
+            grids=build_grids(tmp, shown, layout), coverage=covered,
             frames=frames, omitted_ms=omitted, segments=segments, speech_status=status,
-            note=getattr(args, "note", ""), run=run))
+            note=getattr(args, "note", ""), run=run), shown)
         if initial != fingerprint(source):
             raise ValueError("Recording changed during review. Wait until writing finishes")
         if not extra:

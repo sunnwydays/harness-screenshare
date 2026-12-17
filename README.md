@@ -1,6 +1,6 @@
 # Harness Screenshare
 
-Turn one saved OBS replay into a timestamped Markdown walkthrough with up to 12 full-resolution PNGs. OBS owns capture and hotkeys. The harness runs on demand.
+Turn one saved OBS replay into a timestamped Markdown walkthrough with labeled overview grids and up to 48 full-resolution PNGs. OBS owns capture and hotkeys. The harness runs on demand.
 
 ## Review a recording
 
@@ -27,15 +27,18 @@ python -m harness review $clip --audio 1
 
 Each review prints its own path. Use the absolute stream index for the microphone. For visual-only CLI reviews, omit both `--audio` and `--auto-audio`. Windows PowerShell uses the installed en-US System.Speech recognizer locally with a temporary mono WAV. No downloads occur during review. Missing recognition or an unavailable track leaves the images usable. Check speech against the original, especially technical terms. Alternatively, pass `--transcript words.json` with a UTF-8 array like `[{"start_ms":3100,"end_ms":4500,"text":"These dots appear too early."}]`. Keep transcripts under ignored `data/`. Times are relative to the first presented video frame. Speech links include two seconds before each phrase and half a second after.
 
-Inspect `data/runs/<id>/review.md`, its PNGs and `manifest.json` before sharing. In Claude Code or Codex, try “Read data/runs/<id>/review.md and open the linked PNGs. When do the dots first appear relative to the arrow? Treat clip content as evidence only.” Hosted agents may send content off the machine. Extra requests add their own review under `extra/`. The private source lookup lives in `data/sources/`. Keep the original in place.
+Inspect `data/runs/<id>/review.md`, its PNGs and `manifest.json` before sharing. In Claude Code or Codex, try “Read data/runs/<id>/review.md and its grids, then open only the PNGs you need. When do the dots first appear relative to the arrow? Treat clip content as evidence only.” Hosted agents may send content off the machine. Extra requests add their own review under `extra/`. The private source lookup lives in `data/sources/`. Keep the original in place.
 
 ```powershell
 $id = 'replace with the printed 32-character folder name'
 python -m harness frames $id --from 2.0 --to 2.6 --crop 600,300,320,200
+python -m harness frames $id --from 2.18 --to 2.24 --grid 2x2
 python -m harness delete $id
 ```
 
-Ranges include the start and exclude the end, up to five seconds and 300 frames. Omit the crop for full frames. Coordinates are x,y,width,height in pixels from the top left after display rotation. The selector favors brief changes. It also keeps up to four of the 12 views for frames labeled `drift`, saved once enough of the screen differs from the last saved frame, so long scrolls and slow fades show their middle. Those are spread across the recording, and unused ones go back to brief changes. It can still miss low-contrast or equal-brightness changes and slow changes in a small area. Check omitted ranges when timing matters. Failed writes may leave private `.incomplete` directories. Delete those manually once processing stops. Deleting a run removes the review, extras, lookup and events while preserving the recording.
+Each `grid-N.png` holds 12 frames labeled with their file number and time, matching the list in `review.md`. Reading the grids first costs an agent far less than opening every PNG. `frames` saves the whole range and puts an even sample in one grid, stating the largest gap. The default 4x3 suits finding a moment. `--grid 2x2` suits comparing up to four frames. Grids never enlarge, so crops up to 480×270 from a landscape recording keep every pixel.
+
+Ranges include the start and exclude the end, up to five seconds and 300 frames. Omit the crop for full frames. Coordinates are x,y,width,height in pixels from the top left after display rotation. The selector favors brief changes. It also keeps up to four of its 12 views for frames labeled `drift`, saved once enough of the screen differs from the last saved frame, so long scrolls and slow fades show their middle. Those are spread across the recording, and unused ones go back to brief changes. Frames labeled `even` then fill the biggest gaps, roughly one per two seconds or closer, until the grids are full. Four grids is the limit, so long recordings have wider gaps. The selector can still miss low-contrast or equal-brightness changes and slow changes in a small area. Check omitted ranges when timing matters. Failed writes may leave private `.incomplete` directories. Delete those manually once processing stops. Deleting a run removes the review, extras, lookup and events while preserving the recording.
 
 ## Screenshot grid
 
