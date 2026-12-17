@@ -8,6 +8,18 @@ Sunny shows a problem. The coding agent reproduces it in an isolated test, captu
 
 Each project owns its fixtures, browser and assertions. The harness reads a local comparison folder. It needs no access to the user's desktop, project server or study data. The tutor's browser runner is the first candidate producer. Use synthetic files to develop the viewer independently.
 
+## Now: screenshots at the end of a chat
+
+The tutor already does a small version of this (added 2026-12-16). After a visible UI change, its agent captures each affected screen with `npm run test:browser -- --check shot --route <page> --keep`, looks once, and ends the reply with links. PNGs are kept in its ignored `data/shots/<date_time>/`. Opening a link costs the chat no tokens.
+
+To bring this to any project after a few real uses:
+
+- Share a skill next to `/replay`. `/replay` is Sunny showing the agent; this is the agent showing Sunny.
+- Keep one convention: an ignored folder per review, one image per screen, before and after when possible, and a line saying what to check. Screens that could not be captured are named.
+- Let each project take its own captures, so the harness never needs to know how to run an app.
+- Link with real Markdown links relative to the project root, never inline code. Have the capture command print them ready to paste.
+- Add the rule to each agent's global instructions. The viewer below can later read the same folders.
+
 ## 1. Show one change
 
 - Define a small versioned manifest under `data/reviews/<id>/`. Include a title, expected behavior, what to watch, fixture and viewport, plus the result and scope of each check. Use explicit passed, failed and unverified states. Keep the original result visible when a regression check fails before the fix and passes afterward.
