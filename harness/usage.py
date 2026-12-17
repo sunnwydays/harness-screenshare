@@ -15,7 +15,7 @@ def record(run, action, start, meta, views, error=None, outcome=None):
         if outcome:
             raise ValueError("Enable metrics first")
         return
-    event = dict(run=run, action=action, selector=1, duration_ms=meta.get("duration_ms"),
+    event = dict(run=run, action=action, selector=2, duration_ms=meta.get("duration_ms"),
                  decoded=len(meta.get("times", [])), selected=len(views),
                  elapsed_ms=round((monotonic()-start)*1000), error=error, outcome=outcome,
                  reasons=Counter(r.split()[0] for r in views.values()))
