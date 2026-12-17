@@ -4,7 +4,7 @@ Turn one saved OBS replay into a timestamped Markdown walkthrough with up to 12 
 
 ## Review a recording
 
-From any project, use `/replay` in Claude Code or `$replay latest` in Codex for the newest MP4 or MKV in `$HOME\Videos\OBS`. Set `HARNESS_REPLAY_DIR` to override the folder or provide a specific clip path. For other agents, point them to the [shared replay skill](skills/replay/SKILL.md). The skill expects this checkout under `$HOME\Documents\code grind\harness-screenshare`.
+From any project, use `/replay` in Claude Code or `$replay latest` in Codex for the newest MP4 or MKV in `$HOME\Videos\OBS`. Set `HARNESS_REPLAY_DIR` to override the folder or provide a specific clip path. For other agents, point them to the [shared replay skill](skills/replay/SKILL.md). For a checkout somewhere else, see [Set up another computer](#set-up-another-computer).
 
 The skill tries local speech-to-text automatically. Say `/replay visuals only` to skip it. It picks a uniquely labeled mic or narration track, or a single unlabeled or generically named track. That track may include desktop sound. Ambiguous tracks leave the review visual.
 
@@ -37,13 +37,39 @@ python -m harness delete $id
 
 Ranges include the start and exclude the end, up to five seconds and 300 frames. Omit the crop for full frames. Coordinates are x,y,width,height in pixels from the top left after display rotation. The selector favors brief changes over continuous motion and can miss low-contrast or equal-brightness changes. Check omitted ranges when timing matters. Failed writes may leave private `.incomplete` directories. Delete those manually once processing stops. Deleting a run removes the review, extras, lookup and events while preserving the recording.
 
+## Screenshot grid
+
+For agents to show you a UI change. Run from the project that owns the screenshots:
+
+```powershell
+python "<this repo>\harness\grid.py" home.png settings.png
+```
+
+It writes `data/shots/<date_time>/grid.png` there (two columns, labelled by file name) beside copies of the originals, keeps that folder out of Git and prints a Markdown link. `--out` picks another folder. It needs Python and FFmpeg. The [screenshot rule](rules/screenshots.md) tells agents when to use it.
+
+## Set up another computer
+
+Clone this repo anywhere and install Python and FFmpeg as above.
+
+1. If the checkout isn't at `$HOME\Documents\code grind\harness-screenshare`, run `setx HARNESS_HOME "D:\path\to\harness-screenshare"` and restart the agent.
+2. From the repo root, link the skills for Claude Code and Codex (or copy the folders):
+
+```powershell
+foreach ($agent in '.claude', '.agents') {
+    New-Item -ItemType Directory -Force "$HOME\$agent\skills" | Out-Null
+    New-Item -ItemType Junction -Path "$HOME\$agent\skills\replay" -Target "$PWD\skills\replay"
+}
+```
+
+3. Paste [rules/screenshots.md](rules/screenshots.md) into `~/.claude/CLAUDE.md`, replacing `<harness>` with the repo's path. For Codex, have `~/.codex/AGENTS.md` say to read the Screenshots section of that file.
+
 ## Optional local pilot
 
 Run `python -m harness metrics on` to opt in and `python -m harness metrics off` to stop. The ignored `data/usage/events.jsonl` stores local counts, timings, IDs and coarse errors. Use `python -m harness observe $id missed-moment` only when you observed the outcome. Use `understood`, `new-requirements` or a repeated explanation category (`missed-moment`, `wrong-region`, `misheard`, `misunderstood`). Leave unknowns alone. `python -m harness metrics report` summarizes the first ten successful reviews, latest observations and extra requests including failed attempts. Inspect examples locally before tuning. `python -m harness delete $id --events-only` removes that run's events.
 
 ## Reproduce the checks
 
-Run `python tests/check.py` and `python tests/edges.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
+Run `python tests/check.py`, `python tests/edges.py` and `python tests/grid.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
 
 ## Project map
 

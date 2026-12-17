@@ -5,7 +5,7 @@ description: Review a saved OBS screen recording with Harness Screenshare when S
 
 # Review an OBS replay
 
-Keep the current project as the target for code work. Run harness commands in a separate PowerShell call with the harness checkout as its working directory (default `$HOME\Documents\code grind\harness-screenshare`). Resolve any supplied relative paths against the original project first.
+Keep the current project as the target for code work. Run harness commands in a separate PowerShell call with the harness checkout as its working directory: `$env:HARNESS_HOME` if set, else `$HOME\Documents\code grind\harness-screenshare`. Resolve any supplied relative paths against the original project first.
 
 ## Select one recording
 
