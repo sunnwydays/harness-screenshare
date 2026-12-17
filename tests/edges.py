@@ -40,6 +40,12 @@ def check():
     assert "Transcription unavailable" in (failed/"review.md").read_text(encoding="utf8")
     assert (failed/"001.png").exists()
     cli("delete", failed.name)
+    with patch.object(sys, "argv", ["harness", "review", "base.mp4"]), \
+            patch.object(app.grid, "FONTS", ()):
+        app.main()
+    plain = next(Path("data/runs").iterdir())
+    assert not list(plain.glob("grid-*")) and "(001.png)" in (plain/"review.md").read_text(encoding="utf8")
+    cli("delete", plain.name)
     with patch.object(sys, "argv", ["harness", "review", "base.mp4"]):
         with patch.object(app, "write_review", side_effect=KeyboardInterrupt):
             try:

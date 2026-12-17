@@ -26,10 +26,16 @@ def size(path):
     return stream["width"], stream["height"]
 
 
-def grid(files, out):
-    """Two columns at full size, with more rows below."""
-    sizes = [size(f) for f in files]
-    columns = min(2, len(files))
+def grid(files, out, labels=None, columns=2, box=None, gap=GAP, strip=LABEL, font_size=28,
+         originals=None):
+    """Tile in rows, labelled by file name. Shrinks to fit a (width, height) box but never enlarges."""
+    labels = labels or [f.stem for f in files]
+    originals = originals or [size(f) for f in files]
+    sizes = originals
+    if box:
+        scales = [min(1, box[0]/w, box[1]/h) for w, h in originals]
+        sizes = [(max(1, round(w*s)), max(1, round(h*s))) for (w, h), s in zip(originals, scales)]
+    columns = min(columns, len(files))
     cell = max(w for w, _ in sizes)
     font = next((f for f in FONTS if Path(f).is_file()), None)
     if not font:
@@ -40,20 +46,21 @@ def grid(files, out):
         inputs, filters, rows = [], [], []
         for start in range(0, len(files), columns):
             row = range(start, min(start + columns, len(files)))
-            height = LABEL + max(sizes[i][1] for i in row) + GAP
+            height = strip + max(sizes[i][1] for i in row) + gap
             for i in row:
-                Path(tmp, f"{i}.txt").write_text(files[i].stem, encoding="utf8")
+                Path(tmp, f"{i}.txt").write_text(labels[i], encoding="utf8")
                 inputs += ["-i", str(files[i].resolve())]
+                scale = "" if sizes[i] == originals[i] else "scale={}:{}:flags=area,".format(*sizes[i])
                 filters.append(
-                    f"[{i}:v]format=rgba,pad={cell + GAP}:{height}:0:{LABEL}:{BACKGROUND},"
+                    f"[{i}:v]{scale}format=rgba,pad={cell + gap}:{height}:0:{strip}:{BACKGROUND},"
                     f"drawtext=fontfile=font.ttf:textfile={i}.txt:expansion=none:"
-                    f"fontcolor=white:fontsize=28:x=0:y=10[c{i}]")
+                    f"fontcolor=white:fontsize={font_size}:x=0:y={(strip - font_size)//2}[c{i}]")
             cells = "".join(f"[c{i}]" for i in row)
             join = f"hstack=inputs={len(row)}," if len(row) > 1 else ""
-            filters.append(f"{cells}{join}pad={columns * (cell + GAP)}:ih:0:0:{BACKGROUND}[r{len(rows)}]")
+            filters.append(f"{cells}{join}pad={columns * (cell + gap)}:ih:0:0:{BACKGROUND}[r{len(rows)}]")
             rows.append(f"[r{len(rows)}]")
         join = f"vstack=inputs={len(rows)}," if len(rows) > 1 else ""
-        filters.append(f"{''.join(rows)}{join}pad=iw+{GAP}:ih+{GAP}:{GAP}:{GAP}:{BACKGROUND},format=rgb24")
+        filters.append(f"{''.join(rows)}{join}pad=iw+{gap}:ih+{gap}:{gap}:{gap}:{BACKGROUND},format=rgb24")
         subprocess.run(["ffmpeg", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
                         "-frames:v", "1", "-y", str(out.resolve())],
                        cwd=tmp, check=True, capture_output=True)

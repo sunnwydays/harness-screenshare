@@ -76,9 +76,17 @@ def check():
     assert len(picks) == 4 and min(picks) < 30 and max(picks) > 70
     assert video.spread([5], {0: "overview", 5: "onset"}, times, 4) == []
 
+    # Evenly spread frames fill whole grids, keep their distance and stop at four grids.
+    for seconds, start, total in ((19, range(12), 24), (12, [0], 12), (600, range(12), 48), (1, [0], 2)):
+        times = [i*1000/60 for i in range(seconds*60)]
+        filled = video.fill_gaps({i: "onset" for i in start}, times)
+        assert len(filled) == total and list(filled) == sorted(filled), (seconds, len(filled))
+        even = [i for i, reason in filled.items() if reason == "even"]
+        assert all(abs(times[i]-times[j]) >= video.MIN_GAP_MS for i in even for j in filled if i != j)
+
     folder, manifest = review("review", "scroll.mp4")
     assert any(f["reason"] == "drift" for f in manifest["frames"])
-    assert " ms — drift" in (folder/"review.md").read_text(encoding="utf8")
+    assert " s — drift" in (folder/"review.md").read_text(encoding="utf8")
 
 
 if __name__ == "__main__":

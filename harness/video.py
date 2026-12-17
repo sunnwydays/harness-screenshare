@@ -8,7 +8,11 @@ import subprocess
 LOCAL = ["-protocol_whitelist", "file", "-format_whitelist",
          "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,flv,avi,mpegts"]
 
-VIEWS = 12
+VIEWS = 12  # Most views picked from changes. Evenly spread ones come on top.
+CELLS = 12  # Frames in one overview grid.
+MAX_VIEWS = 4*CELLS
+GAP_MS = 2000  # Evenly spread frames to aim for, one per this much recording.
+MIN_GAP_MS = 500  # Closest an evenly spread frame may sit to another view.
 DRIFT_VIEWS = 4  # Most views reserved for drift. Unused ones go back to events.
 # Time between drift checks. Events still see every frame. Raising this barely speeds up a review,
 # since most of the remaining time is decoding and extracting frames.
@@ -87,13 +91,15 @@ def drifted(frame, anchor, width, size):
     return corners.count(1)/len(corners)
 
 
-def spread(candidates, views, times, count):
-    """Pick the candidates farthest in time from every view so far."""
+def spread(candidates, views, times, count, apart=0):
+    """Pick the candidates farthest in time from every view so far, at least apart ms away."""
     chosen = []
     candidates = [i for i in candidates if i not in views]
     while candidates and len(chosen) < count:
         taken = [times[i] for i in [*views, *chosen]]
         best = max(candidates, key=lambda i: min(abs(times[i]-t) for t in taken))
+        if min(abs(times[best]-t) for t in taken) < apart:
+            break
         chosen.append(best)
         candidates.remove(best)
     return chosen
@@ -183,6 +189,24 @@ def select(path, meta):
     views.update((i, "drift") for i in spread(drift, views, times, DRIFT_VIEWS))
     fill(VIEWS)
     return dict(sorted(views.items()))
+
+
+def fill_gaps(views, times):
+    """Add frames where the recording is least covered, enough to fill whole overview grids.
+
+    These don't depend on detected changes, so they can show what the selector missed.
+    """
+    wanted = len(views) + math.ceil(times[-1]/GAP_MS)
+    total = min(MAX_VIEWS, math.ceil(wanted/CELLS)*CELLS)
+    # Thin the candidates so long recordings stay quick.
+    step = max(100, times[-1]/500)
+    candidates, last = [], -math.inf
+    for i, t in enumerate(times):
+        if t-last >= step:
+            candidates.append(i)
+            last = t
+    picks = spread(candidates, views, times, total-len(views), MIN_GAP_MS)
+    return dict(sorted({**views, **{i: "even" for i in picks}}.items()))
 
 
 def extract(path, meta, views, directory, crop=None):
