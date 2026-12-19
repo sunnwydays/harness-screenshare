@@ -10,7 +10,7 @@ from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from . import grid, speech, usage, video
+from . import compare, grid, speech, usage, video
 from .usage import ROOT
 
 
@@ -49,6 +49,8 @@ def parse():
     delete = commands.add_parser("delete")
     delete.add_argument("run", type=run_id)
     delete.add_argument("--events-only", action="store_true")
+    comp = commands.add_parser("compare")
+    comp.add_argument("review_id")
     return parser.parse_args()
 
 
@@ -142,6 +144,8 @@ def main():
     args = parse()
     if args.action == "metrics":
         return usage.metrics(args.mode)
+    if args.action == "compare":
+        return compare.run(args.review_id)
     start = monotonic()
     run = getattr(args, "run", uuid4().hex)
     folder = ROOT/"runs"/run
