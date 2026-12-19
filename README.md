@@ -131,8 +131,15 @@ To compare timing or motion with the same `python -m harness compare <id>` comma
 - `trigger_ms` (required) aligns both timelines at each side's triggering action while keeping its lead-in and showing both original elapsed time and trigger-relative time.
 - `playback` (required, per side or top-level default) must be `"real-time"` or `"simulated"` and renders as a distinct badge; add optional `playback_note` and `trigger_label` for context.
 - For `frames`, list `{"media", "time_ms"}` in strictly increasing `time_ms` order (with optional `fps` or `duration_ms`). Don't mix static images with clips or frame sequences in the same review.
-- `compare.html` stays offline over `file://` with a SHA-256 CSP for its inline script. Controls include Play/Pause (`Space`), Replay (`R`), Trigger (`T`), −1/+1 frame step (`←`/`→`), 0.5× half-speed toggle (`H`), and a synchronized scrubber. Append `#t=<ms>` to reopen directly at a trigger-relative timestamp.
+- `compare.html` stays offline over `file://` with a SHA-256 CSP for its inline script. Controls include Play/Pause (`Space`), Replay (`R`), Trigger (`T`), −1/+1 frame step (`←`/`→`), 0.5× half-speed toggle (`H`), Pen (`P`), and a synchronized scrubber. Append `#t=<ms>` or `#mark=<id>` (or `#t=<ms>&mark=<id>`) to reopen directly at a timestamp or saved mark.
 - When one side finishes earlier, it is labeled `ENDED — HOLDING LAST FRAME` and holds its final frame without stretching or hiding latency.
+
+### Interactive previews, pen annotations, revision history, and review index
+
+- **Interactive previews**: Add a top-level `previews` list (or extend per-side `preview`) with `label` (`"before"`, `"after"`, or `"mock"`), `url` (`http`/`https`), `status` (`"verified"`, `"expired"`, or `"unverified"`), `action` (what to try), and `simulated` (what is simulated). Expired previews stop linking while the saved comparison stays readable offline.
+- **Pen annotations & local dictation**: Run `python -m harness compare <id> --serve` (binds to `127.0.0.1` only with a random CSRF token and serves only the selected review's media, supporting HTTP `Range` seeking). Toggle Pen (`P`) to pause and draw on either side, add a typed or locally dictated comment (via FFmpeg + Windows en-US `System.Speech`, no network calls), and save to `data/reviews/<id>/feedback/<mark-id>.json`. Originals and `manifest.json` stay untouched. Offline `compare.html` downloads mark JSON to import with `python -m harness feedback <id> <file.json>`. Offline static image pairs stay zero-JS and render saved marks as inline SVG. Toggle **Hide marks (Clean original)** to view clean media at any time. Sharing a saved local feedback path with an agent is explicit.
+- **Revision history**: Set optional `previous_review` (and optional `created_at`) in `manifest.json` to link follow-up reviews back to earlier comparisons without modifying previous folders.
+- **Local review index**: Once two or more reviews exist under `data/reviews/`, `python -m harness compare <id>` updates `data/reviews/index.html` automatically (zero JS, strict CSP). Run `python -m harness reviews` to rebuild it directly, showing titles, check outcomes, mark counts, previous review IDs, and reopen links.
 
 ## Set up another computer
 
@@ -152,17 +159,17 @@ foreach ($agent in '.claude', '.agents') {
 
 ## Optional local pilot
 
-Run `python -m harness metrics on` to opt in and `python -m harness metrics off` to stop. The ignored `data/usage/events.jsonl` stores local counts, timings, IDs and coarse errors. Use `python -m harness observe $id missed-moment` only when you observed the outcome. Use `understood`, `new-requirements` or a repeated explanation category (`missed-moment`, `wrong-region`, `misheard`, `misunderstood`). Leave unknowns alone. `python -m harness metrics report` summarizes the first ten successful reviews, latest observations and extra requests including failed attempts. Inspect examples locally before tuning. `python -m harness delete $id --events-only` removes that run's events.
+Run `python -m harness metrics on` to opt in and `python -m harness metrics off` to stop. The ignored `data/usage/events.jsonl` stores local counts, timings, IDs and coarse errors. Use `python -m harness observe $id missed-moment` only when you observed the outcome. Use `understood`, `new-requirements` (a new design preference rather than a missed defect) or a repeated explanation category (`missed-moment`, `wrong-region`, `misheard`, `misunderstood`). Note locally whether the agent acted on saved evidence without asking Sunny to repeat the demonstration. Leave unknowns alone. `python -m harness metrics report` summarizes the first ten successful reviews, latest observations and extra requests including failed attempts. Inspect examples locally before tuning. `python -m harness delete $id --events-only` removes that run's events.
 
 ## Reproduce the checks
 
-Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py`, `python tests/compare.py` and `python tests/compare_motion.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. `tests/compare.py` needs only Python. `tests/compare_motion.py` needs Python, FFmpeg and Chrome or Edge. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
+Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py`, `python tests/compare.py`, `python tests/compare_motion.py` and `python tests/compare_feedback.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. `tests/check.py` and `tests/compare_feedback.py` need Windows English synthesis and dictation. `tests/compare.py` needs only Python. `tests/compare_motion.py` and `tests/compare_feedback.py` need Python, FFmpeg and Chrome or Edge. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and completed plans for [replay processing](plans/done/01_video_processing.md) and [agent demos](plans/done/02_agent_demos.md).
 
 ## Project map
 
 - [Roadmap](plans/roadmap.md)
 - [Workflow and stages](brainstorm/vision.md)
-- [Plan 02 — Let an agent demonstrate a fix](plans/02_agent_demos.md)
+- [Plan 02 — Let an agent demonstrate a fix](plans/done/02_agent_demos.md)
 - [Existing tools and tradeoffs](brainstorm/existing_tools.md)
 - [What to measure](brainstorm/usage_research.md)
 - [Experiments for AI Study Tutor](brainstorm/tutor_crossover.md)
