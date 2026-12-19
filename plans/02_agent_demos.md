@@ -1,6 +1,6 @@
 # 02 — Let an agent demonstrate a fix
 
-**Status** — In progress follow-up to [local replay processing](done/01_video_processing.md). §1 ("Show one change") is complete and verified with `python tests/compare.py`. §2 (motion) and §3 (pen feedback) remain open.
+**Status** — In progress follow-up to [local replay processing](done/01_video_processing.md). §1 ("Show one change") and §2 ("Demonstrate motion") are complete and verified with `python tests/compare.py` and `python tests/compare_motion.py`. §3 (pen feedback) remains open.
 
 ## The review loop
 
@@ -27,7 +27,9 @@ Implemented in `harness/compare.py` (`python -m harness compare <id>`) and verif
 - Show labeled before and after images at matching scale. Preserve access to the full image when showing a crop. If the baseline is missing, label the available side and explain the gap. Never substitute a recreated mock without labeling it.
 - Return one clickable local URL or file link with a short observation. Keep the saved comparison readable after a temporary preview shuts down.
 
-## 2. Demonstrate motion
+## 2. Demonstrate motion (done)
+
+Extended `harness/compare.py` (`python -m harness compare <id>`) and verified with `python tests/compare_motion.py` in headless Chrome using the blue-dot fixture. Keeps static v1 image pairs zero-JS while rendering offline `file://` motion comparisons with SHA-256 CSP, trigger-aligned timelines, lead-in and original elapsed readouts, `REAL-TIME` / `SIMULATED` badges, synchronized play/pause/replay/scrub/step/0.5× controls, `#t=<ms>` reopen hashes, ended-side last-frame holding without stretching, missing-frame reporting, path-escape rejection, and XSS checks.
 
 - Have the producer capture its own test page twice with identical inputs. Store the time of the triggering action in each clip or frame sequence. Label real-time and simulated playback. Keep the lead-in and original elapsed times.
 - Align the two timelines at the trigger. Provide play, pause, replay, synchronized scrubbing, frame stepping and half speed. When one side ends, mark it ended and hold its last frame. Avoid stretching one clip to fit the other.
