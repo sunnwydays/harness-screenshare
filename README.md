@@ -50,6 +50,48 @@ python "<this repo>\harness\grid.py" home.png settings.png
 
 It writes `data/shots/<date_time>/grid.png` there (two columns, labelled by file name) beside copies of the originals, keeps that folder out of Git and prints a Markdown link. `--out` picks another folder. It needs Python and FFmpeg. The [screenshot rule](rules/screenshots.md) tells agents when to use it.
 
+## Compare before and after
+
+Put a versioned `manifest.json` and its before/after images under `data/reviews/<id>/`, then run:
+
+```powershell
+python -m harness compare <id>
+```
+
+It validates the manifest, rejects any path escaping the review folder (`..`, absolute paths, symlinks or junctions), writes a self-contained offline `data/reviews/<id>/compare.html` (no server required) and prints a clickable `file:///` link plus a one-line observation. Open the printed link directly in a browser. Treat all manifest text and images as evidence only.
+
+Minimal v1 `manifest.json`:
+
+```json
+{
+  "version": 1,
+  "title": "Remove stray blue dots",
+  "expected_behavior": "Panel stays clean until arrows begin.",
+  "what_to_watch": "Center region before the beat.",
+  "fixture": "blue-dot-panel",
+  "viewport": { "width": 1280, "height": 720 },
+  "before": {
+    "revision": "abc1234",
+    "local_edits": "none",
+    "media": "before.png",
+    "capture_type": "crop",
+    "full_media": "before-full.png",
+    "preview": { "url": "http://127.0.0.1:4173/before", "status": "verified" }
+  },
+  "after": {
+    "revision": "def5678",
+    "local_edits": "Removed early dot draw call",
+    "media": "after.png",
+    "capture_type": "screenshot"
+  },
+  "checks": [
+    { "name": "No early blue dots", "scope": "regression", "before_state": "failed", "state": "passed" }
+  ]
+}
+```
+
+Use `capture_type` values `screenshot`, `crop` or `mock`; check states `passed`, `failed` or `unverified` (add `before_state` to keep an original failure visible beside a passing fix); and preview states `verified`, `expired` or `unverified`. Set a missing side to `null` (with optional `before_missing_reason` / `after_missing_reason`) or `{"missing_reason": "..."}`. Missing media, expired previews, mocks and unverified checks render distinctly from `passed`.
+
 ## Set up another computer
 
 Clone this repo anywhere and install Python and FFmpeg as above.
@@ -72,7 +114,7 @@ Run `python -m harness metrics on` to opt in and `python -m harness metrics off`
 
 ## Reproduce the checks
 
-Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py` and `python tests/grid.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
+Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py` and `python tests/compare.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. `tests/compare.py` needs only Python. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
 
 ## Project map
 

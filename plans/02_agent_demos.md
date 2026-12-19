@@ -1,6 +1,6 @@
 # 02 — Let an agent demonstrate a fix
 
-**Status** — Proposed follow-up to [local replay processing](done/01_video_processing.md). Start with one side-by-side screenshot pair. Add motion and pen feedback in separate increments.
+**Status** — In progress follow-up to [local replay processing](done/01_video_processing.md). §1 ("Show one change") is complete and verified with `python tests/compare.py`. §2 (motion) and §3 (pen feedback) remain open.
 
 ## The review loop
 
@@ -18,7 +18,9 @@ For every other project (added 2026-12-17), the [screenshot rule](../rules/scree
 - Before and after in one grid, with a line saying what to check.
 - The viewer below reading the same folders.
 
-## 1. Show one change
+## 1. Show one change (done)
+
+Implemented in `harness/compare.py` (`python -m harness compare <id>`) and verified with `python tests/compare.py`. Writes an offline, static `compare.html` under `data/reviews/<id>/` with path containment, HTML escaping, matched-scale display, crop/full-image links, explicit missing/mock/expired/unverified states, and regression check history.
 
 - Define a small versioned manifest under `data/reviews/<id>/`. Include a title, expected behavior, what to watch, fixture and viewport, plus the result and scope of each check. Use explicit passed, failed and unverified states. Keep the original result visible when a regression check fails before the fix and passes afterward.
 - Give each side a revision, description of any local edits, relative media path, capture type and optional verified preview URL. Validate paths against the review folder. Render descriptions as plain text. Keep media local, bind any viewer server to loopback and serve only the selected review.
