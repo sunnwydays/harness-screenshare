@@ -10,7 +10,7 @@ from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from . import compare, grid, speech, usage, video
+from . import compare, feedback, grid, speech, usage, video
 from .usage import ROOT
 
 
@@ -51,6 +51,12 @@ def parse():
     delete.add_argument("--events-only", action="store_true")
     comp = commands.add_parser("compare")
     comp.add_argument("review_id")
+    comp.add_argument("--serve", action="store_true", help="serve this review on 127.0.0.1 for pen annotations and local dictation")
+    comp.add_argument("--port", type=int, default=0, help="loopback port for --serve (default: ephemeral)")
+    commands.add_parser("reviews", help="rebuild local data/reviews/index.html")
+    fb = commands.add_parser("feedback", help="import a saved annotation JSON into a review's feedback folder")
+    fb.add_argument("review_id")
+    fb.add_argument("file", type=Path)
     return parser.parse_args()
 
 
@@ -145,7 +151,13 @@ def main():
     if args.action == "metrics":
         return usage.metrics(args.mode)
     if args.action == "compare":
+        if args.serve:
+            return feedback.serve_review(args.review_id, port=args.port)
         return compare.run(args.review_id)
+    if args.action == "reviews":
+        return compare.run_index()
+    if args.action == "feedback":
+        return feedback.run_import(args.review_id, args.file)
     start = monotonic()
     run = getattr(args, "run", uuid4().hex)
     folder = ROOT/"runs"/run
