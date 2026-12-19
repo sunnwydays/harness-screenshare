@@ -89,7 +89,7 @@ def main():
         # Same-named files from different folders must not overwrite each other or the grid.
         taken = (folder / file.name).exists() or file.name.lower() == "grid.png"
         shutil.copyfile(file, folder / (f"{index}-{file.name}" if taken else file.name))
-    link = (folder / "grid.png").as_posix().replace(" ", "%20")
+    link = (folder / "grid.png").resolve().as_uri()
     print(f"[Screenshots]({link})")
 
 
