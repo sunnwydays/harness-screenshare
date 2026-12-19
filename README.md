@@ -92,6 +92,48 @@ Minimal v1 `manifest.json`:
 
 Use `capture_type` values `screenshot`, `crop` or `mock`; check states `passed`, `failed` or `unverified` (add `before_state` to keep an original failure visible beside a passing fix); and preview states `verified`, `expired` or `unverified`. Set a missing side to `null` (with optional `before_missing_reason` / `after_missing_reason`) or `{"missing_reason": "..."}`. Missing media, expired previews, mocks and unverified checks render distinctly from `passed`.
 
+### Motion comparisons (clips or frame sequences)
+
+To compare timing or motion with the same `python -m harness compare <id>` command, supply either video clips (`capture_type: "clip"`, `media: "before.mp4"`) or image frame sequences (`capture_type: "frames"`, `frames: [{"media": "f0.png", "time_ms": 0}, ...]`) under `data/reviews/<id>/`, keeping `version: 1`:
+
+```json
+{
+  "version": 1,
+  "title": "Blue-dot timing fix",
+  "expected_behavior": "No blue dots appear before the beat; both arrows finish.",
+  "what_to_watch": "Center region between +200 ms and +283 ms after the trigger.",
+  "fixture": "blue-dot-panel",
+  "viewport": { "width": 1920, "height": 1080 },
+  "trigger_label": "Beat cue",
+  "before": {
+    "revision": "abc1234",
+    "local_edits": "none",
+    "media": "before.mp4",
+    "capture_type": "clip",
+    "playback": "real-time",
+    "trigger_ms": 1000
+  },
+  "after": {
+    "revision": "def5678",
+    "local_edits": "Removed early dot draw call",
+    "media": "after.mp4",
+    "capture_type": "clip",
+    "playback": "simulated",
+    "playback_note": "Deterministic replay",
+    "trigger_ms": 500
+  },
+  "checks": [
+    { "name": "No early blue dots", "scope": "motion regression", "before_state": "failed", "state": "passed" }
+  ]
+}
+```
+
+- `trigger_ms` (required) aligns both timelines at each side's triggering action while keeping its lead-in and showing both original elapsed time and trigger-relative time.
+- `playback` (required, per side or top-level default) must be `"real-time"` or `"simulated"` and renders as a distinct badge; add optional `playback_note` and `trigger_label` for context.
+- For `frames`, list `{"media", "time_ms"}` in strictly increasing `time_ms` order (with optional `fps` or `duration_ms`). Don't mix static images with clips or frame sequences in the same review.
+- `compare.html` stays offline over `file://` with a SHA-256 CSP for its inline script. Controls include Play/Pause (`Space`), Replay (`R`), Trigger (`T`), −1/+1 frame step (`←`/`→`), 0.5× half-speed toggle (`H`), and a synchronized scrubber. Append `#t=<ms>` to reopen directly at a trigger-relative timestamp.
+- When one side finishes earlier, it is labeled `ENDED — HOLDING LAST FRAME` and holds its final frame without stretching or hiding latency.
+
 ## Set up another computer
 
 Clone this repo anywhere and install Python and FFmpeg as above.
@@ -114,7 +156,7 @@ Run `python -m harness metrics on` to opt in and `python -m harness metrics off`
 
 ## Reproduce the checks
 
-Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py` and `python tests/compare.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. `tests/compare.py` needs only Python. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
+Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py`, `python tests/compare.py` and `python tests/compare_motion.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. The speech check needs Windows English synthesis and dictation. `tests/compare.py` needs only Python. `tests/compare_motion.py` needs Python, FFmpeg and Chrome or Edge. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and [completed plan](plans/done/01_video_processing.md).
 
 ## Project map
 
