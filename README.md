@@ -168,6 +168,7 @@ Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `
 ## Project map
 
 - [Roadmap](plans/roadmap.md)
+- [Feature list](docs/features.md)
 - [Workflow and stages](brainstorm/vision.md)
 - [Plan 02 — Let an agent demonstrate a fix](plans/done/02_agent_demos.md)
 - [Existing tools and tradeoffs](brainstorm/existing_tools.md)
