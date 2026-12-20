@@ -1,6 +1,6 @@
 # Working on Harness Screenshare
 
-The goal is to let Sunny point and speak once, then let a coding agent inspect the right moment. Windows and OBS are the initial environment. Keep the output readable by different agents and usable across projects.
+The goal is to let Sunny point and speak once, then let a coding agent inspect the right moment. It's a side tool for reviewing work and giving agents feedback, triggered by Sunny. Automatic detection of what he's doing is not a goal. Windows and OBS are the initial environment. Keep the output readable by different agents and usable across projects.
 
 ## Working style
 
