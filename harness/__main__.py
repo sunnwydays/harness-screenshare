@@ -54,9 +54,10 @@ def parse():
     comp.add_argument("--serve", action="store_true", help="serve this review on 127.0.0.1 for pen annotations and local dictation")
     comp.add_argument("--port", type=int, default=0, help="loopback port for --serve (default: ephemeral)")
     commands.add_parser("reviews", help="rebuild local data/reviews/index.html")
-    fb = commands.add_parser("feedback", help="import a saved annotation JSON into a review's feedback folder")
+    fb = commands.add_parser("feedback", help="import a saved annotation JSON or render bundles for a review")
     fb.add_argument("review_id")
-    fb.add_argument("file", type=Path)
+    fb.add_argument("file", nargs="?", type=Path, help="saved annotation JSON to import and render")
+    fb.add_argument("--render", action="store_true", help="render agent-visible bundles for all saved marks in this review")
     return parser.parse_args()
 
 
@@ -157,7 +158,13 @@ def main():
     if args.action == "reviews":
         return compare.run_index()
     if args.action == "feedback":
-        return feedback.run_import(args.review_id, args.file)
+        if args.render and args.file:
+            raise ValueError("Pass either a feedback JSON file or --render, not both")
+        if args.render:
+            return feedback.run_render(args.review_id)
+        if args.file:
+            return feedback.run_import(args.review_id, args.file)
+        raise ValueError("Provide a feedback JSON file to import or --render")
     start = monotonic()
     run = getattr(args, "run", uuid4().hex)
     folder = ROOT/"runs"/run

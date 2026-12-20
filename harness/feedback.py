@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
+from . import render_feedback
 from .usage import ROOT
 
 VALID_ANNOTATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
@@ -305,6 +306,17 @@ def _attach_paths(ann, review_id, path):
     out = dict(ann)
     out["feedback_path"] = _display_path_for(review_id, path.name)
     out["feedback_abs_path"] = str(path.resolve())
+    bundle_dir = path.parent / ann["id"]
+    if bundle_dir.exists() or _is_reparse_point(bundle_dir):
+        if _is_reparse_point(bundle_dir):
+            raise ValueError(f"Feedback bundle folder must not be a symlink or junction: {ann['id']}")
+        bundle_md = bundle_dir / "feedback.md"
+        if bundle_md.exists() or _is_reparse_point(bundle_md):
+            if _is_reparse_point(bundle_md):
+                raise ValueError(f"Feedback bundle file must not be a symlink or junction: {ann['id']}/feedback.md")
+            if bundle_md.is_file():
+                out["bundle_path"] = f"data/reviews/{review_id}/feedback/{ann['id']}/feedback.md"
+                out["bundle_abs_path"] = str(bundle_md.resolve())
     return out
 
 
@@ -354,6 +366,7 @@ def save_annotation(folder, review_id, manifest_data, raw, ann_id=None):
         raise ValueError("Temporary annotation path must not be a symlink or junction")
     tmp.write_text(json.dumps(ann, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, target)
+    render_feedback.render_annotation_bundle(folder, review_id, manifest_data, ann)
     return ann, target
 
 
@@ -370,6 +383,7 @@ def delete_annotation(folder, ann_id):
     if target.resolve().parent != fb.resolve():
         raise ValueError("Annotation path escapes feedback folder")
     target.unlink()
+    render_feedback.remove_annotation_bundle(folder, valid_id)
     return valid_id
 
 
@@ -385,8 +399,27 @@ def run_import(review_id, file_path):
     raw = json.loads(src.read_text(encoding="utf-8-sig"))
     ann, target = save_annotation(folder, review_id, manifest_data, raw)
     compare.write_compare_html(review_id)
-    print(target.resolve())
+    bundle_md = folder / "feedback" / ann["id"] / "feedback.md"
+    print((bundle_md if bundle_md.is_file() else target).resolve())
     print(f"Saved mark {ann['id']} on {ann['side']} for review {review_id}.")
+
+
+def run_render(review_id):
+    """CLI handler: render agent-visible feedback bundles for all saved marks in a review."""
+    from . import compare
+
+    folder = compare.review_dir(review_id)
+    manifest_data = compare.load_manifest(folder, review_id=review_id)
+    annotations = load_annotations(folder, review_id)
+    rendered = []
+    for ann in annotations:
+        info = render_feedback.render_annotation_bundle(folder, review_id, manifest_data, ann)
+        rendered.append(info["bundle_abs_path"])
+    compare.write_compare_html(review_id)
+    for path in rendered:
+        print(path)
+    plural = "" if len(rendered) == 1 else "s"
+    print(f"Rendered {len(rendered)} feedback bundle{plural} for review {review_id}.")
 
 
 def dictate_audio(audio_bytes, suffix=".webm"):
@@ -701,18 +734,19 @@ def create_review_server(review_id, port=0):
                 except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return
-                fb_rel = _display_path_for(review_id, target.name)
-                fb_abs = str(target.resolve())
-                saved = dict(ann, feedback_path=fb_rel, feedback_abs_path=fb_abs)
-                self._send_json(
-                    HTTPStatus.CREATED,
-                    {
-                        "annotation": saved,
-                        "feedback_path": fb_rel,
-                        "feedback_abs_path": fb_abs,
-                        "reopen_hash": _reopen_hash(ann),
-                    },
-                )
+                saved = _attach_paths(ann, review_id, target)
+                fb_rel = saved["feedback_path"]
+                fb_abs = saved["feedback_abs_path"]
+                payload = {
+                    "annotation": saved,
+                    "feedback_path": fb_rel,
+                    "feedback_abs_path": fb_abs,
+                    "reopen_hash": _reopen_hash(ann),
+                }
+                if "bundle_path" in saved:
+                    payload["bundle_path"] = saved["bundle_path"]
+                    payload["bundle_abs_path"] = saved["bundle_abs_path"]
+                self._send_json(HTTPStatus.CREATED, payload)
                 return
             if path == "/api/dictate":
                 body = self._read_body(MAX_DICTATE_BODY)
