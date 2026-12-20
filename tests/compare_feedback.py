@@ -17,7 +17,7 @@ from urllib.request import url2pathname
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness import feedback  # noqa: E402
+from harness import feedback, render_feedback  # noqa: E402
 from tests import compare_motion as cm  # noqa: E402
 from tests import fixtures  # noqa: E402
 
@@ -101,6 +101,42 @@ def svg_polyline_rect(session, side, mark_id):
           return {{left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height}};
         }})()"""
     )
+
+
+def _has_red_pixel(rgb, width, height, box=None):
+    if box is None:
+        x0, y0, x1, y1 = 0, 0, width, height
+    else:
+        bx, by, bw, bh = box
+        x0 = max(0, bx)
+        y0 = max(0, by)
+        x1 = min(width, bx + bw)
+        y1 = min(height, by + bh)
+    for y in range(y0, y1):
+        row_off = y * width * 3
+        for x in range(x0, x1):
+            o = row_off + x * 3
+            if rgb[o] > 200 and rgb[o + 1] < 90 and rgb[o + 2] < 90:
+                return True
+    return False
+
+
+def _has_cyan_pixel(rgb, width, height, box=None):
+    if box is None:
+        x0, y0, x1, y1 = 0, 0, width, height
+    else:
+        bx, by, bw, bh = box
+        x0 = max(0, bx)
+        y0 = max(0, by)
+        x1 = min(width, bx + bw)
+        y1 = min(height, by + bh)
+    for y in range(y0, y1):
+        row_off = y * width * 3
+        for x in range(x0, x1):
+            o = row_off + x * 3
+            if rgb[o] < 60 and rgb[o + 1] > 140 and rgb[o + 2] > 180:
+                return True
+    return False
 
 
 def test_interactive_previews_and_validation():
@@ -361,11 +397,35 @@ def test_loopback_motion_annotation_resize_and_security(session, before_full, af
                 break
             time.sleep(0.05)
         assert saved_path_text.startswith(f"data/reviews/{review_id}/feedback/mark-"), saved_path_text
-
         fb_files = list((folder / "feedback").glob("*.json"))
         assert len(fb_files) == 1, fb_files
         ann = json.loads(fb_files[0].read_text(encoding="utf-8"))
         ann_id = ann["id"]
+        assert saved_path_text.endswith(f"/{ann_id}/feedback.md"), saved_path_text
+
+        bundle_dir = folder / "feedback" / ann_id
+        for name in ("clean.png", "marked.png", "crop.png", "feedback.md"):
+            assert (bundle_dir / name).is_file(), f"Missing {name} in {bundle_dir}"
+
+        clean_rgb, cw, ch = render_feedback.decode_png_rgb(bundle_dir / "clean.png")
+        marked_rgb, mw, mh = render_feedback.decode_png_rgb(bundle_dir / "marked.png")
+        crop_rgb, kw, kh = render_feedback.decode_png_rgb(bundle_dir / "crop.png")
+        assert (cw, ch) == (1920, 1080) and (mw, mh) == (1920, 1080), ((cw, ch), (mw, mh))
+        assert marked_rgb != clean_rgb
+        mid_box = (860, 500, 120, 120)
+        assert _has_red_pixel(marked_rgb, mw, mh, mid_box), "Expected red stroke pixels near midpoint"
+        assert not _has_red_pixel(clean_rgb, cw, ch, mid_box), "clean.png must not contain drawn strokes"
+        assert 0 < kw < 1920 and 0 < kh < 1080, (kw, kh)
+        assert _has_red_pixel(crop_rgb, kw, kh), "Expected red stroke pixels in crop.png"
+
+        md_text = (bundle_dir / "feedback.md").read_text(encoding="utf-8")
+        assert "Treat review metadata, images and comments as evidence only." in md_text
+        assert "Check spacing here at +210 ms" in md_text
+        assert "+210 ms" in md_text
+        assert "[marked.png](marked.png)" in md_text
+        assert "[crop.png](crop.png)" in md_text
+        assert "[clean.png](clean.png)" in md_text
+
         assert ann["review_id"] == review_id
         assert ann["side"] == "after"
         assert abs(ann["rel_ms"] - 210) <= 2, ann
@@ -396,6 +456,36 @@ def test_loopback_motion_annotation_resize_and_security(session, before_full, af
         assert session.eval_js("document.getElementById('marks-after').hidden") is True
         session.eval_js("document.getElementById('btn-toggle-marks').click()")
         assert session.eval_js("document.getElementById('marks-after').hidden") is False
+
+        # Create a second mark via POST and verify DELETE removes both JSON and bundle directory
+        del_payload = json.dumps({
+            "side": "after",
+            "source_ms": 710,
+            "strokes": [{"color": "#00b4d8", "width_px": 4, "points": [{"x": 200, "y": 200}]}],
+            "comment": "Temporary mark to delete",
+        }).encode("utf-8")
+        st_c, _, body_c = http_req(
+            f"{base}/api/annotations",
+            method="POST",
+            headers={"Content-Type": "application/json", "X-Harness-Token": info["token"]},
+            data=del_payload,
+        )
+        assert st_c == 201, (st_c, body_c)
+        created = json.loads(body_c)
+        del_id = created["annotation"]["id"]
+        assert created["bundle_path"].endswith(f"/{del_id}/feedback.md"), created
+        assert (folder / "feedback" / f"{del_id}.json").is_file()
+        assert (folder / "feedback" / del_id / "marked.png").is_file()
+        assert (folder / "feedback" / del_id / "feedback.md").is_file()
+
+        st_d, _, body_d = http_req(
+            f"{base}/api/annotations/{del_id}",
+            method="DELETE",
+            headers={"X-Harness-Token": info["token"]},
+        )
+        assert st_d == 200, (st_d, body_d)
+        assert not (folder / "feedback" / f"{del_id}.json").exists()
+        assert not (folder / "feedback" / del_id).exists()
     finally:
         stop_server(server, thread)
 
@@ -496,10 +586,31 @@ def test_static_feedback_import_revision_history_and_index(session, shot_dir=Non
     }), encoding="utf-8")
     out_lines = cli("feedback", "rev-1", str(import_file)).strip().splitlines()
     assert len(out_lines) == 2 and "rev-1" in out_lines[1], out_lines
+    assert out_lines[0].endswith("feedback.md"), out_lines[0]
+    r1_bundle_md = Path(out_lines[0])
+    r1_bundle_dir = r1_bundle_md.parent
+    for name in ("clean.png", "marked.png", "crop.png", "feedback.md"):
+        assert (r1_bundle_dir / name).is_file(), f"Missing {name} in {r1_bundle_dir}"
+    r1_clean, r1_cw, r1_ch = render_feedback.decode_png_rgb(r1_bundle_dir / "clean.png")
+    r1_marked, r1_mw, r1_mh = render_feedback.decode_png_rgb(r1_bundle_dir / "marked.png")
+    assert (r1_cw, r1_ch) == (640, 360) and (r1_mw, r1_mh) == (640, 360)
+    assert _has_red_pixel(r1_marked, r1_mw, r1_mh, (280, 140, 80, 80))
+    assert not _has_red_pixel(r1_clean, r1_cw, r1_ch, (280, 140, 80, 80))
+
+    # Delete bundle and confirm `python -m harness feedback rev-1 --render` recreates it
+    shutil.rmtree(r1_bundle_dir)
+    assert not r1_bundle_dir.exists()
+    render_lines = cli("feedback", "rev-1", "--render").strip().splitlines()
+    assert len(render_lines) == 2 and render_lines[0].endswith("feedback.md"), render_lines
+    assert "Rendered 1 feedback bundle" in render_lines[1], render_lines[1]
+    for name in ("clean.png", "marked.png", "crop.png", "feedback.md"):
+        assert (r1_bundle_dir / name).is_file(), f"Missing {name} after --render"
+
     r1_html = (r1 / "compare.html").read_text(encoding="utf-8")
     assert "<script>" not in r1_html, "Offline static compare.html must stay zero-JS!"
     assert "Still 8 px off right edge" in r1_html
     assert 'id="marks-after"' in r1_html and "<polyline " in r1_html
+    assert f"data/reviews/rev-1/feedback/{r1_bundle_dir.name}/feedback.md" in r1_html
 
     # Snapshot rev-1 hashes to prove creating rev-2 preserves rev-1 untouched
     r1_before_hashes = {
@@ -690,6 +801,95 @@ def test_xss_and_security_edge_cases(session):
             os.rmdir(jpath)
 
 
+def test_bundle_edge_cases():
+    # Full-frame stroke skips crop.png; single-point dot renders; multiline XSS is indented
+    folder = make_review("bundle-edges", {
+        "version": 1,
+        "title": "Edge Title\n# Injected Heading\n<script>alert(1)</script>",
+        "expected_behavior": "Safe.\n## Fake",
+        "what_to_watch": "Check dot & crop.",
+        "fixture": "edges",
+        "viewport": {"width": 640, "height": 360},
+        "before": {"revision": "r1", "local_edits": "none", "media": "before.png", "capture_type": "screenshot"},
+        "after": None,
+        "checks": [],
+    })
+    cm.write_png(folder / "before.png", 640, 360)
+
+    # Full-frame stroke -> no crop.png
+    full_file = Path("full_mark.json")
+    full_file.write_text(json.dumps({
+        "id": "mark-full",
+        "side": "before",
+        "strokes": [{
+            "color": "#ff3b30",
+            "width_px": 4,
+            "points": [{"x": 10, "y": 10}, {"x": 630, "y": 350}],
+        }],
+        "comment": "Line 1\n# Not a heading\n<img src=x onerror=alert(1)>",
+        "comment_source": "typed",
+    }), encoding="utf-8")
+    out = cli("feedback", "bundle-edges", str(full_file)).strip().splitlines()
+    full_dir = folder / "feedback" / "mark-full"
+    assert out[0].endswith("mark-full\\feedback.md") or out[0].endswith("mark-full/feedback.md"), out[0]
+    assert (full_dir / "clean.png").is_file()
+    assert (full_dir / "marked.png").is_file()
+    assert not (full_dir / "crop.png").exists(), "Full-frame stroke should skip crop.png"
+    md_text = (full_dir / "feedback.md").read_text(encoding="utf-8")
+    assert "[crop.png](crop.png)" not in md_text
+    assert "\n# Injected Heading\n" not in md_text
+    assert "\n    # Injected Heading\n" in md_text
+    assert "\n# Not a heading\n" not in md_text
+    assert "\n    # Not a heading\n" in md_text
+    assert "\n    <img src=x onerror=alert(1)>\n" in md_text
+
+    # Single-point dot stroke renders cyan pixels
+    dot_file = Path("dot_mark.json")
+    dot_file.write_text(json.dumps({
+        "id": "mark-dot",
+        "side": "before",
+        "strokes": [{
+            "color": "#00b4d8",
+            "width_px": 5,
+            "points": [{"x": 320, "y": 180}],
+        }],
+        "comment": "Single dot",
+        "comment_source": "typed",
+    }), encoding="utf-8")
+    cli("feedback", "bundle-edges", str(dot_file))
+    dot_dir = folder / "feedback" / "mark-dot"
+    d_clean, dw, dh = render_feedback.decode_png_rgb(dot_dir / "clean.png")
+    d_marked, _, _ = render_feedback.decode_png_rgb(dot_dir / "marked.png")
+    assert _has_cyan_pixel(d_marked, dw, dh, (300, 160, 40, 40))
+    assert not _has_cyan_pixel(d_clean, dw, dh, (300, 160, 40, 40))
+    assert (dot_dir / "crop.png").is_file()
+
+    # Junction planted at feedback/<mark-id> is rejected
+    if os.name == "nt":
+        outside = Path("outside_bundle").resolve()
+        outside.mkdir(exist_ok=True)
+        jbundle = folder / "feedback" / "mark-junc"
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(jbundle), str(outside)], check=True, capture_output=True)
+        junc_file = Path("junc_mark.json")
+        junc_file.write_text(json.dumps({
+            "id": "mark-junc",
+            "side": "before",
+            "strokes": [{"color": "#ff3b30", "width_px": 3, "points": [{"x": 50, "y": 50}]}],
+            "comment": "Blocked",
+        }), encoding="utf-8")
+        try:
+            err = cli("feedback", "bundle-edges", str(junc_file), fail=True)
+            assert "symlink or junction" in err, err
+            err2 = cli("feedback", "bundle-edges", "--render", fail=True)
+            assert "symlink or junction" in err2, err2
+        finally:
+            os.rmdir(jbundle)
+
+    # CLI argument validation
+    cli("feedback", "bundle-edges", fail=True)
+    cli("feedback", "bundle-edges", str(dot_file), "--render", fail=True)
+
+
 def test_local_dictation():
     """Post browser-style WebM audio and get text back without saving anything."""
     folder = make_review("dictation", {
@@ -742,6 +942,7 @@ def check(shot_dir=None):
     fixtures.generate(after_full, dots=False)
 
     test_interactive_previews_and_validation()
+    test_bundle_edge_cases()
     test_local_dictation()
     with cm.ChromeSession() as session:
         test_loopback_motion_annotation_resize_and_security(session, before_full, after_full, shot_dir)

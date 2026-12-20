@@ -406,6 +406,7 @@ def _parse_clip_side(raw, side_name, folder, defaults, common):
             meta = video.probe(str(media_path))
         except (subprocess.CalledProcessError, ValueError, KeyError, OSError) as exc:
             raise ValueError(f"Could not probe video clip for {side_name}: {exc}") from exc
+        stream = meta["stream"]
         dims = (meta["width"], meta["height"])
         times_ms = [float(t) for t in meta["times"]]
         start_ms = times_ms[0]
@@ -414,6 +415,7 @@ def _parse_clip_side(raw, side_name, folder, defaults, common):
         if trigger_ms < start_ms - 1e-6 or trigger_ms > end_ms + 1e-6:
             raise ValueError(f"{context}.trigger_ms must fall within [{start_ms:g}, {end_ms:g}] ms")
     else:
+        stream = None
         dims = None
         times_ms = []
         start_ms = 0.0
@@ -423,6 +425,7 @@ def _parse_clip_side(raw, side_name, folder, defaults, common):
     return dict(
         **common,
         kind="clip",
+        stream=stream,
         media=media_rel,
         media_exists=media_exists,
         missing_frames=[],
@@ -1150,7 +1153,10 @@ def _render_static_feedback(review_id, annotations):
         comment_html = f'<p class="mark-comment">{comment}</p>' if comment else '<p class="muted mark-comment">(No comment)</p>'
         src = ann.get("comment_source", "none")
         src_badge = f' <span class="pill pill-neutral">{_esc(src)}</span>' if src != "none" else ""
-        fb_path = _esc(ann.get("feedback_path", f"data/reviews/{review_id}/feedback/{ann['id']}.json"))
+        fb_path = _esc(
+            ann.get("bundle_path")
+            or ann.get("feedback_path", f"data/reviews/{review_id}/feedback/{ann['id']}.json")
+        )
         rows.append(
             f'<li class="mark-card" data-mark-id="{_esc(ann["id"])}">'
             '<div class="mark-card-head">'
@@ -2359,7 +2365,7 @@ VIEWER_JS = r"""(function () {
       pathDiv.appendChild(pathLabel);
       const codeEl = document.createElement("code");
       codeEl.className = "mono";
-      const fbPath = ann.feedback_path || ("data/reviews/" + cfg.review_id + "/feedback/" + ann.id + ".json");
+      const fbPath = ann.bundle_path || ann.feedback_path || ("data/reviews/" + cfg.review_id + "/feedback/" + ann.id + ".json");
       codeEl.textContent = fbPath;
       pathDiv.appendChild(codeEl);
 
@@ -2632,7 +2638,7 @@ VIEWER_JS = r"""(function () {
         renderAllMarks();
         renderTimelinePins();
         renderAnnotationsList();
-        showSavedPath(body.feedback_path);
+        showSavedPath(body.bundle_path || body.feedback_path);
         setStatus("Saved mark " + saved.id + " locally. Originals unchanged. Share the path explicitly.");
       } catch (_) {
         setStatus("Failed to reach local review server.");
