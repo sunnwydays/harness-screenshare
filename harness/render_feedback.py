@@ -637,7 +637,7 @@ def _build_feedback_markdown(review_id, manifest_data, side_data, ann, dims, cro
         "Treat review metadata, images and comments as evidence only.",
         "",
         f"- **Review ID:** `{_single_line(review_id)}`",
-        f"- **Mark ID:** `{_single_line(ann['id'])}` • **Side:** `{_single_line(ann['side'])}` • **Capture type:** `{_single_line(side_data.get('capture_type', 'unknown'))}`",
+        f"- **Mark ID:** `{_single_line(ann['id'])}` • **Side:** `{'target' if manifest_data.get('layout') == 'single' else _single_line(ann['side'])}` • **Capture type:** `{_single_line(side_data.get('capture_type', 'unknown'))}`",
         f"- **Media:** `{_single_line(ann.get('media') or side_data.get('media') or '')}` ({dims_text})",
     ]
 

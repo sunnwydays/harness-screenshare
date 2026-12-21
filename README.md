@@ -141,6 +141,14 @@ To compare timing or motion with the same `python -m harness compare <id>` comma
 - **Revision history**: Set optional `previous_review` (and optional `created_at`) in `manifest.json` to link follow-up reviews back to earlier comparisons without modifying previous folders.
 - **Local review index**: Once two or more reviews exist under `data/reviews/`, `python -m harness compare <id>` updates `data/reviews/index.html` automatically (zero JS, strict CSP). Run `python -m harness reviews` to rebuild it directly, showing titles, check outcomes, mark counts, previous review IDs, and reopen links.
 
+## Annotate one screenshot or recording
+
+```powershell
+python -m harness annotate "C:\path\to\shot.png" --note "Tighten the header"
+```
+
+It copies the file (PNG, JPEG, GIF, WebP or a video such as MP4/MKV) into a new `data/reviews/annotate-<time>-<id>/` with a single-target manifest (`"layout": "single"`), leaves the original untouched and serves it in the same loopback pen and dictation viewer as `compare --serve`. On a recording, pause and draw: marks keep their video time. Each saved mark writes the usual `feedback/<mark-id>/feedback.md` bundle for an agent. Add `--title`, `--port`, or `--no-serve` to only write the offline `compare.html`. Reopen later with `python -m harness compare <id> --serve`.
+
 ## Set up another computer
 
 Clone this repo anywhere and install Python and FFmpeg as above.
@@ -163,7 +171,7 @@ Run `python -m harness metrics on` to opt in and `python -m harness metrics off`
 
 ## Reproduce the checks
 
-Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py`, `python tests/compare.py`, `python tests/compare_motion.py` and `python tests/compare_feedback.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. `tests/check.py` and `tests/compare_feedback.py` need Windows English synthesis and dictation. `tests/compare.py` needs only Python. `tests/compare_motion.py` and `tests/compare_feedback.py` need Python, FFmpeg and Chrome or Edge. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and completed plans for [replay processing](plans/done/01_video_processing.md) and [agent demos](plans/done/02_agent_demos.md).
+Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py`, `python tests/compare.py`, `python tests/compare_motion.py`, `python tests/compare_feedback.py` and `python tests/annotate.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. `tests/check.py` and `tests/compare_feedback.py` need Windows English synthesis and dictation. `tests/compare.py` needs only Python. `tests/compare_motion.py` and `tests/compare_feedback.py` need Python, FFmpeg and Chrome or Edge. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and completed plans for [replay processing](plans/done/01_video_processing.md) and [agent demos](plans/done/02_agent_demos.md).
 
 ## Project map
 

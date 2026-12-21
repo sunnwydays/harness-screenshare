@@ -10,7 +10,7 @@ from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from . import compare, feedback, grid, speech, usage, video
+from . import annotate, compare, feedback, grid, speech, usage, video
 from .usage import ROOT
 
 
@@ -53,6 +53,12 @@ def parse():
     comp.add_argument("review_id")
     comp.add_argument("--serve", action="store_true", help="serve this review on 127.0.0.1 for pen annotations and local dictation")
     comp.add_argument("--port", type=int, default=0, help="loopback port for --serve (default: ephemeral)")
+    ann = commands.add_parser("annotate", help="open one screenshot or recording for pen marks and dictation")
+    ann.add_argument("source", type=Path)
+    ann.add_argument("--title", default="")
+    ann.add_argument("--note", default="", help="what you want to discuss, shown with the target")
+    ann.add_argument("--port", type=int, default=0, help="loopback port (default: ephemeral)")
+    ann.add_argument("--no-serve", action="store_true", help="only write the review and offline compare.html")
     commands.add_parser("reviews", help="rebuild local data/reviews/index.html")
     fb = commands.add_parser("feedback", help="import a saved annotation JSON or render bundles for a review")
     fb.add_argument("review_id")
@@ -155,6 +161,12 @@ def main():
         if args.serve:
             return feedback.serve_review(args.review_id, port=args.port)
         return compare.run(args.review_id)
+    if args.action == "annotate":
+        review_id = annotate.create(args.source, args.title, args.note)
+        print(f"Review {review_id}")
+        if args.no_serve:
+            return compare.run(review_id)
+        return feedback.serve_review(review_id, port=args.port)
     if args.action == "reviews":
         return compare.run_index()
     if args.action == "feedback":

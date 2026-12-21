@@ -25,6 +25,7 @@ VALID_CHECK_STATES = ("passed", "failed", "unverified")
 VALID_PREVIEW_STATES = ("verified", "expired", "unverified")
 VALID_PREVIEW_LABELS = ("before", "after", "mock")
 SIDES = ("before", "after")
+VALID_LAYOUTS = ("compare", "single")
 
 
 def _esc(value):
@@ -585,6 +586,11 @@ def load_manifest(folder, review_id=None):
 
     if sides["before"]["missing"] and sides["after"]["missing"]:
         raise ValueError("Manifest must include at least one side (before or after)")
+    layout = raw.get("layout", "compare")
+    if layout not in VALID_LAYOUTS:
+        raise ValueError(f"manifest.layout must be one of {', '.join(VALID_LAYOUTS)}")
+    if layout == "single" and (not sides["before"]["missing"] or sides["after"]["missing"]):
+        raise ValueError("manifest.layout 'single' needs only an after side (the target)")
 
     present_kinds = {s["kind"] for s in sides.values() if not s["missing"]}
     if "image" in present_kinds and len(present_kinds) > 1:
@@ -595,6 +601,7 @@ def load_manifest(folder, review_id=None):
     return dict(
         version=1,
         mode=mode,
+        layout=layout,
         trigger_label=defaults.get("trigger_label", "Trigger"),
         title=title,
         expected_behavior=expected_behavior,
@@ -617,7 +624,8 @@ def summarize(data):
     unverified = sum(1 for c in checks if c["state"] == "unverified")
     fixed = sum(1 for c in checks if c["before_state"] == "failed" and c["state"] == "passed")
 
-    missing_sides = [s for s in SIDES if data[s]["missing"]]
+    single = data.get("layout") == "single"
+    missing_sides = [] if single else [s for s in SIDES if data[s]["missing"]]
     missing_media = [s for s in SIDES if not data[s]["missing"] and not data[s]["media_exists"]]
     missing_full = [
         s for s in SIDES
@@ -653,6 +661,8 @@ def summarize(data):
         status, label = "attention", "UNVERIFIED / NEEDS REVIEW"
     else:
         status, label = "passed", "PASSED"
+    if single and status == "attention":
+        label = "ANNOTATE"
 
     return dict(
         status=status,
@@ -679,7 +689,9 @@ def _one_line(text):
 
 def format_observation(data, summary):
     title = _one_line(data["title"])
-    if summary["total"] == 0:
+    if data.get("layout") == "single":
+        check_part = "single target for annotation"
+    elif summary["total"] == 0:
         check_part = "no checks recorded (unverified)"
     else:
         parts = []
@@ -973,7 +985,7 @@ def _render_static_svg_marks(side_data, annotations):
     )
 
 
-def _render_side(side_data, other_missing, max_width, sizes_differ, annotations=None, interactive=False, server_ctx=None):
+def _render_side(side_data, other_missing, max_width, sizes_differ, annotations=None, interactive=False, server_ctx=None, tag=None):
     annotations = annotations or []
     side = side_data["side"]
     upper = side.upper()
@@ -992,7 +1004,7 @@ def _render_side(side_data, other_missing, max_width, sizes_differ, annotations=
         )
 
     other_name = "after" if side == "before" else "before"
-    heading = f"{upper} ONLY — {other_name.upper()} MISSING" if other_missing else upper
+    heading = tag or (f"{upper} ONLY — {other_name.upper()} MISSING" if other_missing else upper)
     capture = side_data["capture_type"]
     if capture == "mock":
         cap_pill = '<span class="pill capture-mock">MOCK — NOT A LIVE CAPTURE</span>'
@@ -1129,6 +1141,15 @@ def _render_checks(checks):
     return f'<ul class="checks-list">{"".join(rows)}</ul>'
 
 
+def _render_checks_card(data, summary):
+    return (
+        '<section class="card" aria-label="Checks">'
+        f'<h2>Checks ({summary["passed"]} passed, {summary["failed"]} failed, {summary["unverified"]} unverified)</h2>'
+        f'{_render_checks(data["checks"])}'
+        '</section>'
+    )
+
+
 def _render_static_feedback(review_id, annotations):
     serve_cmd = f'python -m harness compare "{review_id}" --serve'
     if not annotations:
@@ -1207,7 +1228,7 @@ def _render_annotation_panel(review_id, server_ctx):
         '</div>'
         '<div class="ann-compose">'
         '<div class="ann-meta-row">'
-        '<span id="ann-draft-info" class="muted mono">Enable Pen (P) and draw directly on before or after.</span>'
+        '<span id="ann-draft-info" class="muted mono">Enable Pen (P) and draw directly on the media.</span>'
         '</div>'
         '<div class="ann-input-row">'
         '<textarea id="ann-comment" rows="2" maxlength="4000" placeholder="Optional comment (typed or dictated)..."></textarea>'
@@ -1384,6 +1405,7 @@ h2 { margin: 0 0 12px; font-size: 16px; }
   gap: 16px;
   align-items: stretch;
 }
+.compare-grid.single { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 820px) {
   .compare-grid { grid-template-columns: 1fr; }
 }
@@ -2453,8 +2475,8 @@ VIEWER_JS = r"""(function () {
     if (!annDraftInfo) return;
     if (!hasStrokes) {
       annDraftInfo.textContent = state.penActive
-        ? "Pen active — draw on before or after (video stays paused)."
-        : "Enable Pen (P) and draw directly on before or after.";
+        ? "Pen active — draw on the media (video stays paused)."
+        : "Enable Pen (P) and draw directly on the media.";
       return;
     }
     const b = computeDraftBounds();
@@ -3232,7 +3254,8 @@ def _render_alignment_map(data, min_rel, max_rel):
     span = max(1.0, max_rel - min_rel)
     trigger_pct = (0.0 - min_rel) / span * 100.0
     rows = []
-    for side_name in SIDES:
+    single = data.get("layout") == "single"
+    for side_name in ("after",) if single else SIDES:
         s = data[side_name]
         if s["missing"] or not s["media_exists"]:
             bar_html = '<span class="muted" style="font-size:11px;padding-left:6px;">unavailable</span>'
@@ -3256,7 +3279,7 @@ def _render_alignment_map(data, min_rel, max_rel):
             )
         rows.append(
             '<div class="map-row">'
-            f'<span class="map-label">{side_name.upper()}</span>'
+            f'<span class="map-label">{"TARGET" if single else side_name.upper()}</span>'
             f'<div class="map-track" data-track-side="{side_name}">'
             f'<span class="map-trigger" style="left:{trigger_pct:.4f}%;"></span>'
             '<span class="map-playhead" style="left:0%;"></span>'
@@ -3269,14 +3292,15 @@ def _render_alignment_map(data, min_rel, max_rel):
         f'{"".join(rows)}'
         '<div class="map-legend">'
         f'<span>Start: <span class="mono">{_fmt_ms_sec(min_rel, True)}</span></span>'
-        f'<span>Black line: Trigger (<span class="mono">0.000 s</span> — {_esc(data["trigger_label"])}) · shaded segment = lead-in · red dot = saved mark · bars are not stretched</span>'
-        f'<span>End: <span class="mono">{_fmt_ms_sec(max_rel, True)}</span></span>'
+        + ('<span>Red dot = saved mark</span>' if single else
+           f'<span>Black line: Trigger (<span class="mono">0.000 s</span> — {_esc(data["trigger_label"])}) · shaded segment = lead-in · red dot = saved mark · bars are not stretched</span>')
+        + f'<span>End: <span class="mono">{_fmt_ms_sec(max_rel, True)}</span></span>'
         '</div>'
         '</div>'
     )
 
 
-def _render_motion_side(side_data, other_missing, max_width, sizes_differ, server_ctx=None):
+def _render_motion_side(side_data, other_missing, max_width, sizes_differ, server_ctx=None, tag=None):
     side = side_data["side"]
     upper = side.upper()
     if side_data["missing"]:
@@ -3294,7 +3318,7 @@ def _render_motion_side(side_data, other_missing, max_width, sizes_differ, serve
         )
 
     other_name = "after" if side == "before" else "before"
-    heading = f"{upper} ONLY — {other_name.upper()} MISSING" if other_missing else upper
+    heading = tag or (f"{upper} ONLY — {other_name.upper()} MISSING" if other_missing else upper)
     playback = side_data["playback"]
     if playback == "real-time":
         pb_pill = '<span class="pill pill-realtime">REAL-TIME</span>'
@@ -3517,11 +3541,13 @@ def _render_interactive_html(review_id, data, summary, annotations=None, revisio
     max_width = max(widths) if widths else None
     dims_list = [s["dimensions"] for s in (before, after) if not s["missing"] and s["dimensions"]]
     sizes_differ = len(dims_list) == 2 and dims_list[0] != dims_list[1]
+    single = data.get("layout") == "single"
+    tag = "TARGET" if single else None
 
     if is_motion:
         min_rel, max_rel = _motion_bounds(data)
         before_html = _render_motion_side(before, after["missing"], max_width, sizes_differ, server_ctx=server_ctx)
-        after_html = _render_motion_side(after, before["missing"], max_width, sizes_differ, server_ctx=server_ctx)
+        after_html = _render_motion_side(after, before["missing"], max_width, sizes_differ, server_ctx=server_ctx, tag=tag)
         scrubber_min = math.floor(min_rel)
         scrubber_max = math.ceil(max_rel)
         motion_controls_html = f"""
@@ -3529,12 +3555,12 @@ def _render_interactive_html(review_id, data, summary, annotations=None, revisio
       <div class="controls-row">
         <button type="button" id="btn-play" class="ctrl-btn ctrl-btn-primary" aria-pressed="false">Play</button>
         <button type="button" id="btn-replay" class="ctrl-btn">Replay</button>
-        <button type="button" id="btn-trigger" class="ctrl-btn">Trigger (0.000 s)</button>
+        <button type="button" id="btn-trigger" class="ctrl-btn">{"Start" if single else "Trigger"} (0.000 s)</button>
         <button type="button" id="btn-step-back" class="ctrl-btn">−1 frame</button>
         <button type="button" id="btn-step-fwd" class="ctrl-btn">+1 frame</button>
         <button type="button" id="btn-speed" class="ctrl-btn" aria-pressed="false">1× Speed</button>
         <div class="controls-readout">
-          <span>vs Trigger: <strong id="shared-rel-time" class="mono">{_fmt_ms_sec(min_rel, True)}</strong></span>
+          <span>{"Time" if single else "vs Trigger"}: <strong id="shared-rel-time" class="mono">{_fmt_ms_sec(min_rel, True)}</strong></span>
           <span id="shared-span" class="muted mono">{_fmt_ms_sec(min_rel, True)} → {_fmt_ms_sec(max_rel, True)}</span>
         </div>
       </div>
@@ -3549,10 +3575,13 @@ def _render_interactive_html(review_id, data, summary, annotations=None, revisio
     else:
         min_rel, max_rel = 0.0, 1.0
         before_html = _render_side(before, after["missing"], max_width, sizes_differ, annotations=annotations, interactive=True, server_ctx=server_ctx)
-        after_html = _render_side(after, before["missing"], max_width, sizes_differ, annotations=annotations, interactive=True, server_ctx=server_ctx)
+        after_html = _render_side(after, before["missing"], max_width, sizes_differ, annotations=annotations, interactive=True, server_ctx=server_ctx, tag=tag)
         motion_controls_html = ""
         section_heading = "Before / After"
         title_suffix = "Comparison"
+    if single:
+        before_html = ""
+        section_heading, title_suffix = "Annotate", "Annotate"
 
     payload = _build_payload(review_id, data, annotations, server_ctx, min_rel=min_rel, max_rel=max_rel)
     csp = _build_viewer_csp(server_ctx, is_motion=is_motion)
@@ -3594,7 +3623,7 @@ def _render_interactive_html(review_id, data, summary, annotations=None, revisio
       <label class="scale-toggle" for="scale-native">Toggle 1:1 native pixels (default: matched scale)</label>
     </div>
     {motion_controls_html}
-    <div class="compare-grid">
+    <div class="compare-grid{' single' if single else ''}">
       {before_html}
       {after_html}
     </div>
@@ -3603,10 +3632,7 @@ def _render_interactive_html(review_id, data, summary, annotations=None, revisio
 
   {_render_interactive_feedback_section()}
 
-  <section class="card" aria-label="Checks">
-    <h2>Checks ({summary["passed"]} passed, {summary["failed"]} failed, {summary["unverified"]} unverified)</h2>
-    {_render_checks(data["checks"])}
-  </section>
+  {"" if single else _render_checks_card(data, summary)}
 </main>
 <script id="motion-data" type="application/json">{_safe_json_for_script(payload)}</script>
 <script>{VIEWER_JS}</script>
@@ -3634,8 +3660,10 @@ def render_html(review_id, data, summary, annotations=None, revision_chain=None,
     dims_list = [s["dimensions"] for s in (before, after) if not s["missing"] and s["dimensions"]]
     sizes_differ = len(dims_list) == 2 and dims_list[0] != dims_list[1]
 
-    before_html = _render_side(before, after["missing"], max_width, sizes_differ, annotations=annotations)
-    after_html = _render_side(after, before["missing"], max_width, sizes_differ, annotations=annotations)
+    single = data.get("layout") == "single"
+    before_html = "" if single else _render_side(before, after["missing"], max_width, sizes_differ, annotations=annotations)
+    after_html = _render_side(after, before["missing"], max_width, sizes_differ, annotations=annotations,
+                              tag="TARGET" if single else None)
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -3643,7 +3671,7 @@ def render_html(review_id, data, summary, annotations=None, revision_chain=None,
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file: data:; style-src 'unsafe-inline';">
-<title>{_esc(data["title"])} — Comparison</title>
+<title>{_esc(data["title"])} — {"Annotate" if single else "Comparison"}</title>
 <style>{CSS}</style>
 </head>
 <body>
@@ -3669,10 +3697,10 @@ def render_html(review_id, data, summary, annotations=None, revision_chain=None,
   <section aria-label="Before and after comparison">
     <input type="checkbox" id="scale-native">
     <div class="scale-bar">
-      <h2>Before / After</h2>
+      <h2>{"Annotate" if single else "Before / After"}</h2>
       <label class="scale-toggle" for="scale-native">Toggle 1:1 native pixels (default: matched scale)</label>
     </div>
-    <div class="compare-grid">
+    <div class="compare-grid{' single' if single else ''}">
       {before_html}
       {after_html}
     </div>
@@ -3680,10 +3708,7 @@ def render_html(review_id, data, summary, annotations=None, revision_chain=None,
 
   {_render_static_feedback(review_id, annotations)}
 
-  <section class="card" aria-label="Checks">
-    <h2>Checks ({summary["passed"]} passed, {summary["failed"]} failed, {summary["unverified"]} unverified)</h2>
-    {_render_checks(data["checks"])}
-  </section>
+  {"" if single else _render_checks_card(data, summary)}
 </main>
 </body>
 </html>
