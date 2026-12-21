@@ -12,6 +12,7 @@ from .manifest import (  # noqa: F401  (re-exported for annotate and feedback)
     review_dir,
     summarize,
 )
+from . import scaffold  # noqa: F401  (python -m harness compare init)
 from .page import render_html
 
 
