@@ -239,6 +239,8 @@ VIEWER_JS = r"""(function () {
   const btnToggleMarks = document.getElementById("btn-toggle-marks");
   const penWidthSel = document.getElementById("pen-width");
   const swatchBtns = Array.from(document.querySelectorAll(".swatch-btn"));
+  const toolBtns = Array.from(document.querySelectorAll(".tool-btn"));
+  const MAX_LABEL_LEN = 80;
   const annComment = document.getElementById("ann-comment");
   const btnDictate = document.getElementById("btn-dictate");
   const btnSave = document.getElementById("btn-save-mark");
@@ -328,6 +330,7 @@ VIEWER_JS = r"""(function () {
     activeMarkId: "",
     penActive: false,
     penColor: "#ff3b30",
+    tool: "free",
     penWidth: penWidthSel ? Number(penWidthSel.value) || 4 : 4,
     commentSource: "none",
     draft: {
@@ -444,6 +447,56 @@ VIEWER_JS = r"""(function () {
     return false;
   }
 
+  function shapeOf(stroke) {
+    const s = stroke && stroke.shape;
+    return s === "rect" || s === "arrow" || s === "text" ? s : "free";
+  }
+
+  function shapePolylines(shape, pts, headLen) {
+    if (shape === "text" || !pts.length) return [];
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    if (shape === "rect" && pts.length >= 2) {
+      return [[a, [b[0], a[1]], b, [a[0], b[1]], a]];
+    }
+    if (shape === "arrow" && pts.length >= 2) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 1e-6) return [[a, b]];
+      const head = Math.min(headLen, len * 0.6);
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const spread = 28 * Math.PI / 180;
+      const left = [b[0] - head * Math.cos(ang - spread), b[1] - head * Math.sin(ang - spread)];
+      const right = [b[0] - head * Math.cos(ang + spread), b[1] - head * Math.sin(ang + spread)];
+      return [[a, b], [left, b, right]];
+    }
+    return [pts];
+  }
+
+  function areaNumbers(strokes) {
+    const nums = new Map();
+    for (const st of strokes || []) {
+      if (shapeOf(st) !== "free") nums.set(st, nums.size + 1);
+    }
+    return nums;
+  }
+
+  function badgeText(num, label) {
+    let text = String(num);
+    const clean = String(label || "").split(/\s+/).filter(Boolean).join(" ");
+    if (clean) text += " " + (clean.length > 40 ? clean.slice(0, 37) + "..." : clean);
+    return text;
+  }
+
+  function badgeAnchor(shape, pts, fontPx) {
+    if (shape === "rect" && pts.length >= 2) {
+      const x = Math.min(pts[0][0], pts[pts.length - 1][0]);
+      const top = Math.min(pts[0][1], pts[pts.length - 1][1]);
+      const y = top - fontPx * 0.35 - fontPx < 0 ? top + fontPx * 1.1 : top - fontPx * 0.35;
+      return { x, y, anchor: "start" };
+    }
+    return { x: pts[0][0], y: pts[0][1] + fontPx * 0.35, anchor: "middle" };
+  }
+
   function renderMarksForSide(sideObj) {
     const svg = sideObj.markSvg;
     if (!svg) return;
@@ -464,11 +517,50 @@ VIEWER_JS = r"""(function () {
       const targetW = dims ? dims.width : ms.width;
       const targetH = dims ? dims.height : ms.height;
       const isActive = state.activeMarkId === ann.id;
+      const nums = areaNumbers(ann.strokes);
+      const scale = Math.max(1, Math.max(targetW, targetH) / 960);
+      const fontPx = Math.max(12, Math.max(targetW, targetH) / 60);
       for (const stroke of ann.strokes || []) {
         const pts = stroke.points || [];
         if (!pts.length) continue;
         const color = stroke.color || "#ff3b30";
         const widthPx = Number(stroke.width_px) || 3;
+        const shape = shapeOf(stroke);
+        if (shape !== "free") {
+          const xy = pts.map((p) => [
+            p.nx !== undefined ? p.nx * targetW : p.x,
+            p.ny !== undefined ? p.ny * targetH : p.y,
+          ]);
+          for (const line of shapePolylines(shape, xy, Math.max(10, widthPx * 3.5) * scale)) {
+            const pl = document.createElementNS(SVG_NS, "polyline");
+            pl.setAttribute("data-mark-id", ann.id);
+            pl.setAttribute("points", line.map((q) => q[0].toFixed(2) + "," + q[1].toFixed(2)).join(" "));
+            pl.setAttribute("fill", "none");
+            pl.setAttribute("stroke", color);
+            pl.setAttribute("stroke-width", widthPx.toFixed(2));
+            pl.setAttribute("stroke-linecap", "round");
+            pl.setAttribute("stroke-linejoin", "round");
+            pl.setAttribute("vector-effect", "non-scaling-stroke");
+            if (isActive) pl.setAttribute("class", "mark-active");
+            svg.appendChild(pl);
+          }
+          const pos = badgeAnchor(shape, xy, fontPx);
+          const t = document.createElementNS(SVG_NS, "text");
+          t.setAttribute("data-mark-id", ann.id);
+          t.setAttribute("x", pos.x.toFixed(2));
+          t.setAttribute("y", pos.y.toFixed(2));
+          t.setAttribute("text-anchor", pos.anchor);
+          t.setAttribute("font-size", fontPx.toFixed(1));
+          t.setAttribute("font-family", "system-ui, sans-serif");
+          t.setAttribute("font-weight", "700");
+          t.setAttribute("fill", color);
+          t.setAttribute("stroke", "#111827");
+          t.setAttribute("stroke-width", (fontPx / 6).toFixed(2));
+          t.setAttribute("paint-order", "stroke");
+          t.textContent = badgeText(nums.get(stroke), stroke.label).toUpperCase();
+          svg.appendChild(t);
+          continue;
+        }
         if (pts.length === 1) {
           const cx = pts[0].nx !== undefined ? pts[0].nx * targetW : pts[0].x;
           const cy = pts[0].ny !== undefined ? pts[0].ny * targetH : pts[0].y;
@@ -669,6 +761,7 @@ VIEWER_JS = r"""(function () {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
     if (state.draft.side !== sideObj.side) return;
+    const nums = areaNumbers(state.draft.strokes);
     for (const stroke of state.draft.strokes) {
       const pts = stroke.points;
       if (!pts.length) continue;
@@ -677,6 +770,27 @@ VIEWER_JS = r"""(function () {
       ctx.lineWidth = stroke.width_px;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      const shape = shapeOf(stroke);
+      if (shape !== "free") {
+        const xy = pts.map((p) => [p.nx * rect.width, p.ny * rect.height]);
+        for (const line of shapePolylines(shape, xy, Math.max(10, stroke.width_px * 3.5))) {
+          ctx.beginPath();
+          ctx.moveTo(line[0][0], line[0][1]);
+          for (let i = 1; i < line.length; i++) ctx.lineTo(line[i][0], line[i][1]);
+          ctx.stroke();
+        }
+        const fontPx = 13;
+        const pos = badgeAnchor(shape, xy, fontPx);
+        ctx.font = "700 " + fontPx + "px system-ui, sans-serif";
+        ctx.textAlign = pos.anchor === "middle" ? "center" : "left";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#111827";
+        const text = badgeText(nums.get(stroke), stroke.label).toUpperCase();
+        ctx.strokeText(text, pos.x, pos.y);
+        ctx.fillText(text, pos.x, pos.y);
+        ctx.textAlign = "left";
+        continue;
+      }
       if (pts.length === 1) {
         ctx.beginPath();
         ctx.arc(pts[0].nx * rect.width, pts[0].ny * rect.height, stroke.width_px * 0.75, 0, Math.PI * 2);
@@ -724,9 +838,15 @@ VIEWER_JS = r"""(function () {
     if (btnSave) btnSave.disabled = !hasStrokes;
     if (!annDraftInfo) return;
     if (!hasStrokes) {
+      const toolHint = {
+        free: "draw freehand",
+        rect: "drag a box around an area, then label it",
+        arrow: "drag an arrow from the tail to the target",
+        text: "click where a text label belongs",
+      }[state.tool];
       annDraftInfo.textContent = state.penActive
-        ? "Pen active — draw on the media (video stays paused)."
-        : "Enable Pen (P) and draw directly on the media.";
+        ? "Pen active — " + toolHint + " (video stays paused)."
+        : "Enable Pen (P) and draw directly on the media. Tools: F free, B box, A arrow, L label.";
       return;
     }
     const b = computeDraftBounds();
@@ -739,6 +859,8 @@ VIEWER_JS = r"""(function () {
       parts.push("box x=" + b.x + ", y=" + b.y + " (" + b.w + "×" + b.h + " px)");
     }
     parts.push(state.draft.strokes.length + " stroke" + (state.draft.strokes.length === 1 ? "" : "s"));
+    const areaCount = areaNumbers(state.draft.strokes).size;
+    if (areaCount) parts.push(areaCount + " numbered area" + (areaCount === 1 ? "" : "s"));
     annDraftInfo.textContent = parts.join(" · ");
   }
 
@@ -792,6 +914,22 @@ VIEWER_JS = r"""(function () {
     };
   }
 
+  function askLabel(message) {
+    const raw = window.prompt(message, "");
+    if (raw === null) return "";
+    return raw.split(/\s+/).filter(Boolean).join(" ").slice(0, MAX_LABEL_LEN);
+  }
+
+  function setTool(tool) {
+    if (!["free", "rect", "arrow", "text"].includes(tool)) return;
+    state.tool = tool;
+    for (const btn of toolBtns) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-tool") === tool ? "true" : "false");
+    }
+    if (!state.penActive) setPenMode(true);
+    updateDraftUI();
+  }
+
   function bindPenCanvas(sideObj) {
     const canvas = sideObj.penCanvas;
     if (!canvas) return;
@@ -805,6 +943,12 @@ VIEWER_JS = r"""(function () {
       }
       const pt = eventToMediaPoint(ev, sideObj);
       if (!pt) return;
+      const tool = state.tool;
+      let label = "";
+      if (tool === "text") {
+        label = askLabel("Label text for this spot:");
+        if (!label) return;
+      }
       if (!state.draft.side) {
         state.draft.side = sideObj.side;
         state.draft.mediaSize = pt.dims;
@@ -824,7 +968,15 @@ VIEWER_JS = r"""(function () {
         width_px: state.penWidth,
         points: [{ x: pt.x, y: pt.y, nx: pt.nx, ny: pt.ny }],
       };
+      if (tool !== "free") stroke.shape = tool;
+      if (tool === "rect" || tool === "arrow") stroke.points.push({ x: pt.x, y: pt.y, nx: pt.nx, ny: pt.ny });
+      if (label) stroke.label = label;
       state.draft.strokes.push(stroke);
+      if (tool === "text") {
+        sizeAndDrawDraft(sideObj);
+        updateDraftUI();
+        return;
+      }
       state.currentStroke = stroke;
       state.drawing = true;
       try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
@@ -836,6 +988,11 @@ VIEWER_JS = r"""(function () {
       const pt = eventToMediaPoint(ev, sideObj);
       if (!pt) return;
       const pts = state.currentStroke.points;
+      if (state.currentStroke.shape) {
+        pts[1] = { x: pt.x, y: pt.y, nx: pt.nx, ny: pt.ny };
+        sizeAndDrawDraft(sideObj);
+        return;
+      }
       const prev = pts[pts.length - 1];
       if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.5) return;
       pts.push({ x: pt.x, y: pt.y, nx: pt.nx, ny: pt.ny });
@@ -843,9 +1000,24 @@ VIEWER_JS = r"""(function () {
     });
     function finishStroke(ev) {
       if (!state.drawing) return;
+      const done = state.currentStroke;
       state.drawing = false;
       state.currentStroke = null;
       try { canvas.releasePointerCapture(ev.pointerId); } catch (_) {}
+      if (done && done.shape) {
+        const a = done.points[0];
+        const b = done.points[1];
+        if (Math.hypot(b.x - a.x, b.y - a.y) < 4) {
+          state.draft.strokes.pop();
+          if (!state.draft.strokes.length) {
+            clearDraft();
+            return;
+          }
+        } else {
+          const label = askLabel(done.shape === "rect" ? "Label this area (optional):" : "Label this arrow (optional):");
+          if (label) done.label = label;
+        }
+      }
       sizeAndDrawDraft(sideObj);
       updateDraftUI();
     }
@@ -1358,6 +1530,9 @@ VIEWER_JS = r"""(function () {
       state.penWidth = Number(penWidthSel.value) || 4;
     });
   }
+  for (const btn of toolBtns) {
+    btn.addEventListener("click", () => setTool(btn.getAttribute("data-tool")));
+  }
   for (const sw of swatchBtns) {
     sw.addEventListener("click", () => {
       const c = sw.getAttribute("data-color");
@@ -1432,6 +1607,13 @@ VIEWER_JS = r"""(function () {
     if (e.key === "p" || e.key === "P") {
       e.preventDefault();
       setPenMode(!state.penActive);
+      return;
+    }
+    const toolKeys = { f: "free", b: "rect", a: "arrow", l: "text" };
+    const toolKey = toolKeys[String(e.key).toLowerCase()];
+    if (toolKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      setTool(toolKey);
       return;
     }
     if (!isMotion) return;

@@ -146,7 +146,7 @@ def _render_interactive_html(review_id, data, summary, annotations=None, revisio
         <input type="range" id="scrubber" min="{scrubber_min}" max="{scrubber_max}" value="{scrubber_min}" step="1" aria-label="Synchronized timeline scrubber">
         {_render_alignment_map(data, min_rel, max_rel)}
       </div>
-      <div class="shortcuts-note">Shortcuts: Space play/pause · ←/→ step 1 frame · R replay · T trigger · H toggle 0.5× speed · P toggle pen.</div>
+      <div class="shortcuts-note">Shortcuts: Space play/pause · ←/→ step 1 frame · R replay · T trigger · H toggle 0.5× speed · P toggle pen · F/B/A/L free, box, arrow, label.</div>
     </div>"""
         section_heading = "Before / After (Aligned at Trigger)"
         title_suffix = "Motion Comparison"

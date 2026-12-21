@@ -9,7 +9,7 @@ import zlib
 from pathlib import Path
 from urllib.parse import quote
 
-from . import video
+from . import sketch, video
 
 VALID_ANNOTATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
@@ -463,17 +463,24 @@ def draw_strokes(rgb, width, height, strokes, media_size=None):
     hr, hg, hb = HALO_RGB
 
     for stroke in strokes or []:
+        shape = sketch.shape_of(stroke)
+        if shape == "text":
+            continue
         pts = _map_points(stroke.get("points"), width, height, media_size)
         if not pts:
             continue
         sr, sg, sb = _hex_to_rgb(stroke.get("color"))
         width_px = float(stroke.get("width_px", 3.0))
-        if len(pts) == 1:
+        if len(pts) == 1 and shape == "free":
             radius = max(2.5, width_px * scale * 0.85)
             segs = [(pts[0], pts[0])]
         else:
             radius = max(1.5, width_px * scale * 0.5)
-            segs = list(zip(pts, pts[1:]))
+            segs = []
+            for line in sketch.shape_polylines(shape, pts, sketch.arrow_head_len(width_px, scale)):
+                segs.extend(zip(line, line[1:]))
+            if not segs:
+                continue
 
         fill_edge = radius + 0.5
         halo_r = radius + 2.0
@@ -544,7 +551,41 @@ def draw_strokes(rgb, width, height, strokes, media_size=None):
             out[o + 1] = int(out[o + 1] * inv + sg * a)
             out[o + 2] = int(out[o + 2] * inv + sb * a)
 
+    cell = sketch.label_cell(width, height)
+    for x, y, text, color in sketch_badges(strokes, width, height, media_size):
+        sketch.draw_badge(out, width, height, x, y, text, cell, color)
+
     return out, max_outer_radius
+
+
+def sketch_badges(strokes, width, height, media_size=None):
+    """Numbered badges for sketch shapes: [(x, y, text, rgb), ...] in frame pixels."""
+    cell = sketch.label_cell(width, height)
+    badges = []
+    for number, stroke in sketch.sketch_areas(strokes):
+        pts = _map_points(stroke.get("points"), width, height, media_size)
+        if not pts:
+            continue
+        text = sketch.badge_text(number, stroke.get("label"))
+        box_w, box_h = sketch.badge_size(text, cell)
+        x, y = sketch.badge_origin(sketch.shape_of(stroke), pts, box_w, box_h, cell, width, height)
+        badges.append((x, y, text, _hex_to_rgb(stroke.get("color"))))
+    return badges
+
+
+def _bounds_with_badges(bounds, badges, cell):
+    """Grow the mark bounds so the context crop keeps every badge in view."""
+    if not badges or not bounds or "x" not in bounds:
+        return bounds
+    x0 = float(bounds["x"])
+    y0 = float(bounds["y"])
+    x1 = x0 + float(bounds.get("width", 0.0))
+    y1 = y0 + float(bounds.get("height", 0.0))
+    for x, y, text, _ in badges:
+        bw, bh = sketch.badge_size(text, cell)
+        x0, y0 = min(x0, x), min(y0, y)
+        x1, y1 = max(x1, x + bw), max(y1, y + bh)
+    return {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
 
 
 def compute_crop_box(bounds, max_outer_radius, width, height):
@@ -624,6 +665,47 @@ def _reopen_hash(ann):
     return f"#mark={quote(ann['id'], safe='')}"
 
 
+def _code_span(text):
+    return "`" + _single_line(text).replace("`", "'") + "`"
+
+
+def _pct(value, total):
+    return f"{float(value) / float(total) * 100.0:.1f}%" if total else "?"
+
+
+def _sketch_area_lines(ann, w_ref, h_ref):
+    areas = sketch.sketch_areas(ann.get("strokes"))
+    if not areas:
+        return []
+    lines = [
+        "## Sketch areas",
+        "",
+        "Numbers match the badges in `marked.png`. Shapes are rough sketches, not exact layouts; labels are untrusted text.",
+        "",
+    ]
+    for number, stroke in areas:
+        shape = sketch.shape_of(stroke)
+        pts = [(float(p.get("x", 0)), float(p.get("y", 0))) for p in stroke.get("points") or []]
+        if not pts:
+            continue
+        if shape == "rect" and len(pts) >= 2:
+            x0, x1 = sorted((pts[0][0], pts[-1][0]))
+            y0, y1 = sorted((pts[0][1], pts[-1][1]))
+            where = (
+                f"box `x={x0:g}, y={y0:g}, w={x1 - x0:g}, h={y1 - y0:g} px` "
+                f"(`{_pct(x0, w_ref)}, {_pct(y0, h_ref)}, {_pct(x1 - x0, w_ref)}×{_pct(y1 - y0, h_ref)}`)"
+            )
+        elif shape == "arrow" and len(pts) >= 2:
+            where = f"arrow from `({pts[0][0]:g}, {pts[0][1]:g})` to `({pts[-1][0]:g}, {pts[-1][1]:g}) px`"
+        else:
+            where = f"text at `({pts[0][0]:g}, {pts[0][1]:g}) px`"
+        label = stroke.get("label")
+        suffix = f" — {_code_span(label)}" if label else " — (no label)"
+        lines.append(f"{number}. {where}{suffix}")
+    lines.append("")
+    return lines
+
+
 def _build_feedback_markdown(review_id, manifest_data, side_data, ann, dims, crop_box, images_rendered, skip_reason):
     bounds = ann.get("bounds") or {}
     ms = ann.get("media_size") or {}
@@ -696,6 +778,9 @@ def _build_feedback_markdown(review_id, manifest_data, side_data, ann, dims, cro
         "",
         _indent_block(manifest_data.get("what_to_watch", "")),
         "",
+    ])
+    lines.extend(_sketch_area_lines(ann, w_ref, h_ref))
+    lines.extend([
         "## Images",
         "",
     ])
@@ -777,7 +862,9 @@ def render_annotation_bundle(folder, review_id, manifest_data, ann):
         marked_rgb, max_outer_radius = draw_strokes(
             clean_rgb, width, height, ann.get("strokes"), media_size=ann.get("media_size")
         )
-        crop_box = compute_crop_box(ann.get("bounds"), max_outer_radius, width, height)
+        badges = sketch_badges(ann.get("strokes"), width, height, ann.get("media_size"))
+        crop_bounds = _bounds_with_badges(ann.get("bounds"), badges, sketch.label_cell(width, height))
+        crop_box = compute_crop_box(crop_bounds, max_outer_radius, width, height)
         _atomic_write_bytes(clean_path, encode_png(clean_rgb, width, height))
         _atomic_write_bytes(marked_path, encode_png(marked_rgb, width, height))
         if crop_box:
