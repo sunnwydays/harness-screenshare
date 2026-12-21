@@ -25,7 +25,38 @@ def run_id(value):
     return value
 
 
+def parse_compare_init(argv):
+    parser = argparse.ArgumentParser(
+        prog="python -m harness compare init",
+        description="Copy before/after images or clips into a new data/reviews/<id>/ "
+                    "with a valid v1 manifest, then write compare.html.")
+    parser.add_argument("review_id", nargs="?", help="folder name under data/reviews (default: demo-<time>-<id>)")
+    parser.add_argument("--before", type=Path, help="before image or clip")
+    parser.add_argument("--after", type=Path, help="after image or clip")
+    parser.add_argument("--title", default="")
+    parser.add_argument("--expected", default="", help="expected behavior after the change")
+    parser.add_argument("--watch", default="", help="where and when to look")
+    parser.add_argument("--fixture", default="", help="scenario or test data shown (default: file name)")
+    for side in ("before", "after"):
+        parser.add_argument(f"--{side}-rev", help=f"{side} commit or label (default: not recorded)")
+        parser.add_argument(f"--{side}-edits", help=f"uncommitted edits in the {side} capture")
+        parser.add_argument(f"--{side}-missing", help=f"why there is no {side} capture")
+        parser.add_argument(f"--{side}-trigger-ms", type=float, default=0.0,
+                            help=f"clip time of the triggering action in {side} (default 0)")
+    parser.add_argument("--playback", choices=compare.scaffold.VALID_PLAYBACK_TYPES, default="real-time",
+                        help="clips: real-time recording or simulated replay")
+    parser.add_argument("--check", action="append", default=[], metavar="NAME=[BEFORE->]STATE",
+                        help="repeatable, e.g. \"No early dots=failed->passed\"")
+    parser.add_argument("--scope", default="change", help="scope label for --check entries")
+    parser.add_argument("--previous", help="earlier review ID this one follows up")
+    args = parser.parse_args(argv)
+    args.action = "compare-init"
+    return args
+
+
 def parse():
+    if sys.argv[1:3] == ["compare", "init"]:
+        return parse_compare_init(sys.argv[3:])
     parser = argparse.ArgumentParser(prog="python -m harness")
     commands = parser.add_subparsers(dest="action", required=True)
     review = commands.add_parser("review")
@@ -50,7 +81,7 @@ def parse():
     delete.add_argument("run", type=run_id)
     delete.add_argument("--events-only", action="store_true")
     comp = commands.add_parser("compare")
-    comp.add_argument("review_id")
+    comp.add_argument("review_id", help="review folder, or `init` to scaffold one (see compare init -h)")
     comp.add_argument("--serve", action="store_true", help="serve this review on 127.0.0.1 for pen annotations and local dictation")
     comp.add_argument("--port", type=int, default=0, help="loopback port for --serve (default: ephemeral)")
     ann = commands.add_parser("annotate", help="open one screenshot or recording for pen marks and dictation")
@@ -157,6 +188,15 @@ def main():
     args = parse()
     if args.action == "metrics":
         return usage.metrics(args.mode)
+    if args.action == "compare-init":
+        review_id = compare.scaffold.init(
+            args.review_id, args.before, args.after, args.title, args.expected, args.watch, args.fixture,
+            revisions=(args.before_rev, args.after_rev), edits=(args.before_edits, args.after_edits),
+            missing=(args.before_missing, args.after_missing),
+            triggers=(args.before_trigger_ms, args.after_trigger_ms),
+            playback=args.playback, checks=args.check, scope=args.scope, previous=args.previous)
+        print(f"Review {review_id}")
+        return compare.run(review_id)
     if args.action == "compare":
         if args.serve:
             return feedback.serve_review(args.review_id, port=args.port)

@@ -52,7 +52,13 @@ It writes `data/shots/<date_time>/grid.png` there (two columns, labelled by file
 
 ## Compare before and after
 
-Put a versioned `manifest.json` and its before/after images under `data/reviews/<id>/`, then run:
+Scaffold a review from two images or two clips (originals are copied, not moved):
+
+```powershell
+python -m harness compare init dots-fix --before "C:\shots\before.png" --after "C:\shots\after.png" --title "Remove stray blue dots" --check "No early blue dots=failed->passed"
+```
+
+It writes `data/reviews/<id>/manifest.json`, then builds `compare.html` as below. Run `python -m harness compare init -h` for revisions, local edits, clip trigger times, playback, a missing side and `--previous`. Agents can follow the shared [demo skill](skills/demo/SKILL.md) (`/demo`). Or write a versioned `manifest.json` and its media under `data/reviews/<id>/` by hand, then run:
 
 ```powershell
 python -m harness compare <id>
@@ -159,7 +165,9 @@ Clone this repo anywhere and install Python and FFmpeg as above.
 ```powershell
 foreach ($agent in '.claude', '.agents') {
     New-Item -ItemType Directory -Force "$HOME\$agent\skills" | Out-Null
-    New-Item -ItemType Junction -Path "$HOME\$agent\skills\replay" -Target "$PWD\skills\replay"
+    foreach ($skill in 'replay', 'demo') {
+        New-Item -ItemType Junction -Path "$HOME\$agent\skills\$skill" -Target "$PWD\skills\$skill"
+    }
 }
 ```
 
@@ -171,7 +179,7 @@ Run `python -m harness metrics on` to opt in and `python -m harness metrics off`
 
 ## Reproduce the checks
 
-Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py`, `python tests/compare.py`, `python tests/compare_motion.py`, `python tests/compare_feedback.py` and `python tests/annotate.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. `tests/check.py` and `tests/compare_feedback.py` need Windows English synthesis and dictation. `tests/compare.py` needs only Python. `tests/compare_motion.py` and `tests/compare_feedback.py` need Python, FFmpeg and Chrome or Edge. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and completed plans for [replay processing](plans/done/01_video_processing.md) and [agent demos](plans/done/02_agent_demos.md).
+Run `python tests/check.py`, `python tests/edges.py`, `python tests/drift.py`, `python tests/grid.py`, `python tests/compare.py`, `python tests/compare_motion.py`, `python tests/compare_feedback.py`, `python tests/annotate.py` and `python tests/compare_init.py` from here. They generate private fixtures in temporary directories, including synthesized English speech. `tests/check.py` and `tests/compare_feedback.py` need Windows English synthesis and dictation. `tests/compare.py` needs only Python. `tests/compare_motion.py` and `tests/compare_feedback.py` need Python, FFmpeg and Chrome or Edge. `tests/annotate.py` and `tests/compare_init.py` need Python and FFmpeg. See the [measured comparison](docs/lessons/2026-12-16-replay.md) and completed plans for [replay processing](plans/done/01_video_processing.md) and [agent demos](plans/done/02_agent_demos.md).
 
 ## Project map
 
