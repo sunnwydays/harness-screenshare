@@ -1,6 +1,7 @@
 """Static compare.html pieces: image sides, previews, checks, feedback and CSS."""
 from urllib.parse import quote
 
+from .. import sketch
 from .manifest import _esc, _rel_url
 
 
@@ -116,12 +117,38 @@ def _render_static_svg_marks(side_data, annotations):
     if not side_marks:
         return ""
     elems = []
+    scale = max(1.0, max(w, h) / 960.0)
+    font_px = max(12.0, max(w, h) / 60.0)
     for ann in side_marks:
         ann_id = _esc(ann["id"])
+        numbers = {id(s): n for n, s in sketch.sketch_areas(ann.get("strokes", []))}
         for stroke in ann.get("strokes", []):
             color = _esc(stroke.get("color", "#ff3b30"))
             width_px = float(stroke.get("width_px", 3))
             pts = stroke.get("points", [])
+            shape = sketch.shape_of(stroke)
+            if shape != "free" and pts:
+                xy = [(float(p["x"]), float(p["y"])) for p in pts]
+                for line in sketch.shape_polylines(shape, xy, sketch.arrow_head_len(width_px, scale)):
+                    coord_str = " ".join(f"{x:.2f},{y:.2f}" for x, y in line)
+                    elems.append(
+                        f'<polyline data-mark-id="{ann_id}" points="{coord_str}" '
+                        f'fill="none" stroke="{color}" stroke-width="{width_px:.2f}" '
+                        'stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />'
+                    )
+                text = _esc(sketch.badge_text(numbers[id(stroke)], stroke.get("label")))
+                if shape == "rect":
+                    tx, ty, anchor = min(xy[0][0], xy[-1][0]), min(xy[0][1], xy[-1][1]) - font_px * 0.35, "start"
+                    if ty - font_px < 0:
+                        ty = min(xy[0][1], xy[-1][1]) + font_px * 1.1
+                else:
+                    tx, ty, anchor = xy[0][0], xy[0][1] + font_px * 0.35, "middle"
+                elems.append(
+                    f'<text data-mark-id="{ann_id}" x="{tx:.2f}" y="{ty:.2f}" text-anchor="{anchor}" '
+                    f'font-size="{font_px:.1f}" font-family="system-ui, sans-serif" font-weight="700" '
+                    f'fill="{color}" stroke="#111827" stroke-width="{font_px / 6:.2f}" paint-order="stroke">{text}</text>'
+                )
+                continue
             if len(pts) == 1:
                 cx = float(pts[0]["x"])
                 cy = float(pts[0]["y"])
@@ -368,6 +395,12 @@ def _render_annotation_panel(review_id, server_ctx):
         '<div id="annotation-panel" class="card annotation-panel" data-pen-active="false" data-active-mark="">'
         '<div class="controls-row">'
         '<button type="button" id="btn-pen" class="ctrl-btn" aria-pressed="false">Draw mark (Pen)</button>'
+        '<div class="tool-group" role="group" aria-label="Sketch tool">'
+        '<button type="button" class="ctrl-btn ctrl-btn-sm tool-btn" data-tool="free" aria-pressed="true" title="Freehand (F)">Free</button>'
+        '<button type="button" class="ctrl-btn ctrl-btn-sm tool-btn" data-tool="rect" aria-pressed="false" title="Labeled box (B)">Box</button>'
+        '<button type="button" class="ctrl-btn ctrl-btn-sm tool-btn" data-tool="arrow" aria-pressed="false" title="Arrow (A)">Arrow</button>'
+        '<button type="button" class="ctrl-btn ctrl-btn-sm tool-btn" data-tool="text" aria-pressed="false" title="Text label (L)">Label</button>'
+        '</div>'
         '<div class="swatch-group" role="group" aria-label="Pen color">'
         '<button type="button" class="swatch-btn" data-color="#ff3b30" style="background:#ff3b30;" aria-label="Red" aria-pressed="true"></button>'
         '<button type="button" class="swatch-btn" data-color="#ffb000" style="background:#ffb000;" aria-label="Amber" aria-pressed="false"></button>'
@@ -386,7 +419,7 @@ def _render_annotation_panel(review_id, server_ctx):
         '</div>'
         '<div class="ann-compose">'
         '<div class="ann-meta-row">'
-        '<span id="ann-draft-info" class="muted mono">Enable Pen (P) and draw directly on the media.</span>'
+        '<span id="ann-draft-info" class="muted mono">Enable Pen (P) and draw directly on the media. Tools: F free, B box, A arrow, L label.</span>'
         '</div>'
         '<div class="ann-input-row">'
         '<textarea id="ann-comment" rows="2" maxlength="4000" placeholder="Optional comment (typed or dictated)..."></textarea>'
@@ -817,6 +850,7 @@ h2 { margin: 0 0 12px; font-size: 16px; }
 }
 .ctrl-btn-sm { padding: 3px 8px; font-size: 12px; }
 .swatch-group { display: inline-flex; align-items: center; gap: 5px; }
+.tool-group { display: inline-flex; align-items: center; gap: 3px; }
 .swatch-btn {
   width: 22px;
   height: 22px;

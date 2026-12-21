@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from . import render_feedback
+from . import render_feedback, sketch
 from .usage import ROOT
 
 VALID_ANNOTATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
@@ -183,14 +183,36 @@ def _parse_strokes(raw_strokes, width, height):
         if not isinstance(raw_pts, list) or not (1 <= len(raw_pts) <= MAX_POINTS_PER_STROKE):
             raise ValueError(f"{ctx}.points must contain 1 to {MAX_POINTS_PER_STROKE} points")
         pts = [_parse_point(pt, width, height, f"{ctx}.points[{p_idx}]") for p_idx, pt in enumerate(raw_pts)]
+        shape = item.get("shape") or "free"
+        if shape not in sketch.SHAPES:
+            raise ValueError(f"{ctx}.shape must be one of {', '.join(sketch.SHAPES)}")
+        label = item.get("label")
+        if label is None:
+            label = ""
+        if not isinstance(label, str) or _has_control_chars(label):
+            raise ValueError(f"{ctx}.label must be a single-line string")
+        label = " ".join(label.split())
+        if len(label) > sketch.MAX_LABEL_LEN:
+            raise ValueError(f"{ctx}.label exceeds {sketch.MAX_LABEL_LEN} characters")
+        if shape in ("rect", "arrow") and len(pts) != 2:
+            raise ValueError(f"{ctx} {shape} needs exactly 2 points")
+        if shape == "text" and (len(pts) != 1 or not label):
+            raise ValueError(f"{ctx} text needs exactly 1 point and a label")
+        if shape == "free" and label:
+            raise ValueError(f"{ctx} freehand strokes cannot carry a label")
         for pt in pts:
             all_xs.append(pt["x"])
             all_ys.append(pt["y"])
-        strokes.append({
+        stroke = {
             "color": color.lower(),
             "width_px": round(float(width_px), 2),
             "points": pts,
-        })
+        }
+        if shape != "free":
+            stroke["shape"] = shape
+            if label:
+                stroke["label"] = label
+        strokes.append(stroke)
 
     min_x, max_x = min(all_xs), max(all_xs)
     min_y, max_y = min(all_ys), max(all_ys)
