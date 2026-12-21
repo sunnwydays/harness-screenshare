@@ -41,6 +41,20 @@
 - **Revision history** — Optional `previous_review` and `created_at` link follow-up reviews to earlier ones without touching old folders.
 - **Local review index (`harness reviews`)** — Builds a zero-JS `data/reviews/index.html` with titles, check outcomes, mark counts, previous review IDs and reopen links; updates automatically once two reviews exist.
 
+- **Single-target annotate & sketch mode (`harness annotate`)** — Open one screenshot or OBS replay in the pen and dictation viewer without a before/after manifest, and save an agent-visible feedback bundle.
+  - Reuses the local loopback server, pen canvas, local Windows dictation, and `render_feedback` bundle renderer on a single image or video clip.
+  - Anchors marks to video time while paused (Stage 2 of [vision.md](../brainstorm/vision.md)).
+  - Provides an immediate offline way to sketch a rough UI layout on a screenshot and discuss it with a coding agent.
+- **Sketch tools for rough UI layouts** — The pen toolbar adds Box, Arrow and Label tools (keys `B`, `A`, `L`; `F` returns to freehand) next to freehand drawing.
+  - Boxes and arrows ask for an optional label, and text labels are placed with a click; every shape gets a number in drawing order.
+  - Mark JSON stores optional `shape` and `label` fields on each stroke (labels are single-line, up to 80 characters), so older marks stay valid.
+  - `marked.png` draws clean outlines, arrowheads and numbered badges with a built-in bitmap font. The crop keeps the badges in view, and `feedback.md` lists each numbered area with its pixel box so the agent can ask about one region at a time.
+
+  - **Agent demo scaffolding & `/demo` skill** — Let any coding agent generate before/after `compare` reviews without hand-writing `manifest.json`.
+  - Adds a CLI helper (e.g. `harness compare init`) to scaffold a valid v1 manifest from before/after images or clips.
+  - Adds a shared `skills/demo/SKILL.md` alongside `skills/replay/SKILL.md`.
+  - Splits the ~4,000-line `harness/compare.py` into smaller modules (manifest, static HTML, motion JS, review index).
+
 ## Workflow & measurement
 
 - **Opt-in usage pilot (`harness metrics on|off|report`)** — Logs local counts, timings, IDs and coarse errors to ignored `data/usage/events.jsonl` and summarizes the first ten successful reviews.
@@ -49,21 +63,6 @@
 - **Generated-fixture checks** — `tests/` scripts build private fixtures in temp directories (including synthesized speech) to cover replay selection, drift, edges, grids, compare, motion and feedback.
 
 ## Proposed features
-
-- **Single-target annotate & sketch mode (`harness annotate`)** — Open one screenshot or OBS replay in the pen and dictation viewer without a before/after manifest, and save an agent-visible feedback bundle.
-  - Reuses the local loopback server, pen canvas, local Windows dictation, and `render_feedback` bundle renderer on a single image or video clip.
-  - Anchors marks to video time while paused (Stage 2 of [vision.md](../brainstorm/vision.md)).
-  - Provides an immediate offline way to sketch a rough UI layout on a screenshot and discuss it with a coding agent.
-
-- **Agent demo scaffolding & `/demo` skill** — Let any coding agent generate before/after `compare` reviews without hand-writing `manifest.json`.
-  - Adds a CLI helper (e.g. `harness compare init`) to scaffold a valid v1 manifest from before/after images or clips.
-  - Adds a shared `skills/demo/SKILL.md` alongside `skills/replay/SKILL.md`.
-  - Splits the ~4,000-line `harness/compare.py` into smaller modules (manifest, static HTML, motion JS, review index).
-
-- **Sketch tools for rough UI layouts** — Extend the pen toolbar beyond freehand strokes so rough layout wireframes are easier to draw and read.
-  - Adds rectangle, arrow, and text-label tools alongside freehand drawing.
-  - Stores structured shapes in mark JSON and renders them cleanly into `marked.png`.
-  - Supports multiple labeled areas in one sketch so the agent can ask focused questions about each region.
 
 - **Live screen share & interactive UI sketching (end goal)** — Share the screen and draw rough UI sketches directly so the AI can see the layout, ask what matters, and iterate together.
   - Opt-in visible live window with pause and discard controls to remove the manual capture step.
