@@ -49,4 +49,6 @@ The default 4x3 grid finds a moment. Once you know where to look, add a crop: 48
 
 A longer range shows an even sample, and the review states the largest gap. Narrow the range until it says it shows every frame before ruling out something brief. Small details can vanish in a grid, so never conclude from one alone that something is absent. Confirm with a full-size PNG or a small crop.
 
+During development, inspect a labelled grid first whenever comparing three or more screenshots. Seeing the states side by side helps catch shifts in spacing and alignment early. Reuse the review's grid when it covers the comparison. For separate screenshots, follow the project's screenshot rule or run `python "<harness>/harness/grid.py" before.png during.png after.png` from the project root. Open individual images or crops for fine details.
+
 Answer with the observed behavior, timestamps, any uncertainty and a local review link. Distinguish the first sampled sighting from the actual onset. Only change code if requested. Leave metrics settings and saved runs alone.
